@@ -99,7 +99,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             ) { v -> update { it.copy(minDistanceKm = v.toDouble()) } }
             SliderSetting(
                 title = "Minimum photos and videos per event",
-                value = st.minItems.toFloat(), range = 3f..50f, steps = 46,
+                value = st.minItems.toFloat(), range = 1f..50f, steps = 48,
                 display = { "${it.toInt()}" },
             ) { v -> update { it.copy(minItems = v.toInt()) } }
 

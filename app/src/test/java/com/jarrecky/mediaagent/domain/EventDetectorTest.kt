@@ -44,6 +44,12 @@ class EventDetectorTest {
     }
 
     @Test
+    fun `five files away from home are enough for an event`() {
+        val media = shots(t0, friend, 5) + shots(t0 + 6 * hour, krakow, 1)
+        assertEquals(5, EventDetector().detect(media, krakow, now = t0 + 2 * day).single().mediaIds.size)
+    }
+
+    @Test
     fun `ongoing trip is not reported until it settles`() {
         val media = shots(t0, berlin, 30)
         assertTrue(EventDetector().detect(media, krakow, now = t0 + 6 * hour).isEmpty())
