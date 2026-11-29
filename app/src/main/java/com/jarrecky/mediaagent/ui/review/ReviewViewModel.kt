@@ -1,0 +1,199 @@
+package com.jarrecky.mediaagent.ui.review
+
+import android.app.Application
+import android.app.PendingIntent
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.jarrecky.mediaagent.MediaAgentApp
+import com.jarrecky.mediaagent.data.db.CompressionTaskEntity
+import com.jarrecky.mediaagent.data.db.EventEntity
+import com.jarrecky.mediaagent.data.db.EventStatus
+import com.jarrecky.mediaagent.data.db.MediaEntity
+import com.jarrecky.mediaagent.data.db.Suggestion
+import com.jarrecky.mediaagent.data.db.TaskStatus
+import com.jarrecky.mediaagent.domain.compression.VideoAction
+import com.jarrecky.mediaagent.ui.formatDateRange
+import com.jarrecky.mediaagent.ui.sanitizeFolderName
+import com.jarrecky.mediaagent.work.WorkScheduler
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+data class ReviewState(
+    val loading: Boolean = true,
+    val event: EventEntity? = null,
+    val suggested: List<MediaEntity> = emptyList(),
+    val removeIds: Set<Long> = emptySet(),
+    val videos: List<MediaEntity> = emptyList(),
+    val videoActions: Map<Long, VideoAction> = emptyMap(),
+    val createAlbum: Boolean = true,
+    val albumName: String = "",
+    val albumBase: String = "Pictures",
+    val applying: Boolean = false,
+    val message: String? = null,
+    val finished: Boolean = false,
+)
+
+class ReviewViewModel(app: Application, private val eventId: Long) : AndroidViewModel(app) {
+
+    private val c = MediaAgentApp.container(app)
+    private val _state = MutableStateFlow(ReviewState())
+    val state: StateFlow<ReviewState> = _state.asStateFlow()
+
+    /** A system consent dialog the screen must launch next. */
+    private val _consent = MutableStateFlow<PendingIntent?>(null)
+    val consent: StateFlow<PendingIntent?> = _consent.asStateFlow()
+
+    private sealed interface Step {
+        data class Move(val items: List<MediaEntity>, val folder: String) : Step
+        data class Trash(val items: List<MediaEntity>) : Step
+    }
+
+    private val steps = ArrayDeque<Step>()
+    private var anyStepDone = false
+    private var allMedia: List<MediaEntity> = emptyList()
+
+    init {
+        viewModelScope.launch {
+            val event = c.db.events().get(eventId)
+            val s = c.settings.current()
+            allMedia = c.db.media().forEvent(eventId).filter { !it.generated }
+            val suggested = allMedia.filter { it.suggestion != null }
+            val remove = suggested.filter {
+                (it.suggestion == Suggestion.BLURRY && s.defaultRemoveBlurry) ||
+                    (it.suggestion == Suggestion.DUPLICATE && s.defaultRemoveDuplicates)
+            }.map { it.id }.toSet()
+            val videos = allMedia.filter { it.isVideo }
+            val name = event?.let { sanitizeFolderName("${it.placeName ?: "Trip"} ${formatDateRange(it.startAt, it.endAt)}") } ?: ""
+            _state.value = ReviewState(
+                loading = false,
+                event = event,
+                suggested = suggested,
+                removeIds = remove,
+                videos = videos,
+                videoActions = videos.associate { it.id to s.defaultVideoAction },
+                createAlbum = s.defaultCreateAlbum,
+                albumName = name,
+                albumBase = s.albumBaseFolder,
+            )
+        }
+    }
+
+    fun toggleRemove(id: Long) = _state.update { st ->
+        st.copy(removeIds = if (id in st.removeIds) st.removeIds - id else st.removeIds + id)
+    }
+
+    fun setAllSuggested(remove: Boolean) = _state.update { st ->
+        st.copy(removeIds = if (remove) st.suggested.map { it.id }.toSet() else emptySet())
+    }
+
+    fun setVideoAction(id: Long, action: VideoAction) = _state.update { it.copy(videoActions = it.videoActions + (id to action)) }
+
+    fun setAllVideos(action: VideoAction) = _state.update { st -> st.copy(videoActions = st.videos.associate { it.id to action }) }
+
+    fun setCreateAlbum(v: Boolean) = _state.update { it.copy(createAlbum = v) }
+
+    fun setAlbumName(v: String) = _state.update { it.copy(albumName = v) }
+
+    fun dismissMessage() = _state.update { it.copy(message = null) }
+
+    fun ignoreEvent() = viewModelScope.launch {
+        c.db.events().setStatus(eventId, EventStatus.IGNORED)
+        _state.update { it.copy(finished = true) }
+    }
+
+    fun apply() {
+        val st = _state.value
+        if (st.applying) return
+        val trash = allMedia.filter { it.id in st.removeIds || (it.isVideo && st.videoActions[it.id] == VideoAction.DELETE) }
+        val trashIds = trash.map { it.id }.toSet()
+        steps.clear()
+        anyStepDone = false
+        if (st.createAlbum && st.albumName.isNotBlank()) {
+            val folder = "${st.albumBase.trim('/')}/${sanitizeFolderName(st.albumName)}"
+            val toMove = allMedia.filter { it.id !in trashIds }
+            toMove.chunked(CONSENT_CHUNK).forEach { steps += Step.Move(it, folder) }
+        }
+        trash.chunked(CONSENT_CHUNK).forEach { steps += Step.Trash(it) }
+        _state.update { it.copy(applying = true) }
+        nextStep()
+    }
+
+    private fun nextStep() {
+        val step = steps.firstOrNull() ?: return finish()
+        val uris = when (step) {
+            is Step.Move -> step.items.map { Uri.parse(it.uri) }
+            is Step.Trash -> step.items.map { Uri.parse(it.uri) }
+        }
+        _consent.value = when (step) {
+            is Step.Move -> c.actions.writeRequest(uris)
+            is Step.Trash -> c.actions.trashRequest(uris)
+        }
+    }
+
+    /** Called with the result of the system dialog launched for [consent]. */
+    fun onConsentResult(granted: Boolean) {
+        _consent.value = null
+        val step = steps.removeFirstOrNull() ?: return
+        if (!granted) {
+            steps.clear()
+            _state.update {
+                it.copy(
+                    applying = false,
+                    message = if (anyStepDone) "Stopped part-way; some changes were already made." else "Cancelled. Nothing was changed.",
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                when (step) {
+                    is Step.Move -> step.items.forEach { c.actions.moveToFolder(Uri.parse(it.uri), step.folder) }
+                    is Step.Trash -> {
+                        c.db.media().delete(step.items.map { it.id })
+                        allMedia = allMedia.filter { m -> step.items.none { it.id == m.id } }
+                    }
+                }
+            }
+            anyStepDone = true
+            nextStep()
+        }
+    }
+
+    private fun finish() {
+        viewModelScope.launch {
+            val st = _state.value
+            val now = System.currentTimeMillis()
+            val tasks = allMedia.filter { it.isVideo }.mapNotNull { v ->
+                val level = st.videoActions[v.id]?.level ?: return@mapNotNull null
+                CompressionTaskEntity(
+                    mediaId = v.id, eventId = eventId, sourceUri = v.uri, displayName = v.displayName,
+                    level = level.name, status = TaskStatus.QUEUED, originalBytes = v.sizeBytes, updatedAt = now,
+                )
+            }
+            if (tasks.isNotEmpty()) {
+                c.db.compression().upsert(tasks)
+                WorkScheduler.queueCompression(getApplication(), c.settings.current().compressOnlyWhenIdle)
+            }
+            val album = if (st.createAlbum && st.albumName.isNotBlank()) "${st.albumBase.trim('/')}/${sanitizeFolderName(st.albumName)}" else null
+            st.event?.let { c.db.events().update(it.copy(status = EventStatus.DONE, albumPath = album)) }
+            _state.update {
+                it.copy(
+                    applying = false,
+                    finished = true,
+                    message = if (tasks.isNotEmpty()) "${tasks.size} videos will be compressed while your phone charges." else "Done.",
+                )
+            }
+        }
+    }
+
+    companion object {
+        /** Keeps each consent request well below Binder's transaction size limit. */
+        private const val CONSENT_CHUNK = 1000
+    }
+}

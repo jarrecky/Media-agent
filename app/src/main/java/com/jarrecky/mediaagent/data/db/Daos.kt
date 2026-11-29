@@ -1,0 +1,90 @@
+package com.jarrecky.mediaagent.data.db
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface MediaDao {
+    /** Re-scans must not wipe event assignments or analysis results. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIgnore(items: List<MediaEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(item: MediaEntity)
+
+    @Query("SELECT * FROM media WHERE eventId IS NULL AND generated = 0 ORDER BY takenAt")
+    suspend fun unassigned(): List<MediaEntity>
+
+    @Query("SELECT * FROM media WHERE eventId = :eventId ORDER BY takenAt")
+    suspend fun forEvent(eventId: Long): List<MediaEntity>
+
+    @Query("SELECT * FROM media WHERE eventId = :eventId ORDER BY takenAt")
+    fun observeForEvent(eventId: Long): Flow<List<MediaEntity>>
+
+    @Query("UPDATE media SET eventId = :eventId WHERE id IN (:ids)")
+    suspend fun assign(ids: List<Long>, eventId: Long)
+
+    @Query("UPDATE media SET sharpness = :sharpness, dHash = :hash WHERE id = :id")
+    suspend fun setAnalysis(id: Long, sharpness: Double?, hash: Long?)
+
+    @Query("UPDATE media SET suggestion = :suggestion WHERE id = :id")
+    suspend fun setSuggestion(id: Long, suggestion: Suggestion?)
+
+    @Query("DELETE FROM media WHERE id IN (:ids)")
+    suspend fun delete(ids: List<Long>)
+
+    @Query("SELECT COUNT(*) FROM media")
+    fun observeCount(): Flow<Int>
+}
+
+@Dao
+interface EventDao {
+    @Insert
+    suspend fun insert(event: EventEntity): Long
+
+    @Update
+    suspend fun update(event: EventEntity)
+
+    @Query("SELECT * FROM events WHERE id = :id")
+    suspend fun get(id: Long): EventEntity?
+
+    @Query("SELECT * FROM events WHERE id = :id")
+    fun observe(id: Long): Flow<EventEntity?>
+
+    @Query("SELECT * FROM events ORDER BY startAt DESC")
+    fun observeAll(): Flow<List<EventEntity>>
+
+    @Query("SELECT * FROM events WHERE status = :status ORDER BY startAt DESC")
+    suspend fun withStatus(status: EventStatus): List<EventEntity>
+
+    @Query("UPDATE events SET status = :status WHERE id = :id")
+    suspend fun setStatus(id: Long, status: EventStatus)
+
+    @Query("UPDATE events SET notifiedAt = :at WHERE id = :id")
+    suspend fun setNotified(id: Long, at: Long)
+}
+
+@Dao
+interface CompressionDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(tasks: List<CompressionTaskEntity>)
+
+    @Update
+    suspend fun update(task: CompressionTaskEntity)
+
+    @Query("SELECT * FROM compression_tasks WHERE status = 'QUEUED' OR status = 'RUNNING' ORDER BY originalBytes DESC")
+    suspend fun pending(): List<CompressionTaskEntity>
+
+    @Query("SELECT * FROM compression_tasks WHERE status = 'DONE' ORDER BY updatedAt")
+    suspend fun doneAwaitingCleanup(): List<CompressionTaskEntity>
+
+    @Query("SELECT * FROM compression_tasks ORDER BY updatedAt DESC")
+    fun observeAll(): Flow<List<CompressionTaskEntity>>
+
+    @Query("UPDATE compression_tasks SET status = 'ORIGINAL_TRASHED' WHERE mediaId IN (:ids)")
+    suspend fun markOriginalsTrashed(ids: List<Long>)
+}

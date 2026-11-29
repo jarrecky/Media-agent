@@ -1,0 +1,25 @@
+package com.jarrecky.mediaagent
+
+import android.content.Context
+import com.jarrecky.mediaagent.data.db.AppDatabase
+import com.jarrecky.mediaagent.data.settings.SettingsRepository
+import com.jarrecky.mediaagent.platform.MediaActions
+import com.jarrecky.mediaagent.platform.MediaStoreScanner
+import com.jarrecky.mediaagent.platform.PhotoAnalyzer
+import com.jarrecky.mediaagent.platform.PlaceNamer
+import com.jarrecky.mediaagent.platform.VideoCompressor
+import com.jarrecky.mediaagent.work.Notifier
+import com.jarrecky.mediaagent.work.ScanEngine
+
+/** Hand-rolled dependency container; the app is small enough not to need Hilt. */
+class AppContainer(context: Context) {
+    private val app = context.applicationContext
+    val db = AppDatabase.build(app)
+    val settings = SettingsRepository(app)
+    val scanner = MediaStoreScanner(app)
+    val actions = MediaActions(app)
+    val compressor = VideoCompressor(app)
+    val notifier = Notifier(app)
+    val placeNamer = PlaceNamer(app)
+    val scanEngine = ScanEngine(db, settings, scanner, PhotoAnalyzer(app), placeNamer, notifier)
+}

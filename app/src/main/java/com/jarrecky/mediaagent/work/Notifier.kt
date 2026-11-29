@@ -1,0 +1,95 @@
+package com.jarrecky.mediaagent.work
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import com.jarrecky.mediaagent.MainActivity
+import com.jarrecky.mediaagent.R
+import com.jarrecky.mediaagent.data.db.EventEntity
+import com.jarrecky.mediaagent.ui.formatBytes
+import com.jarrecky.mediaagent.ui.formatDateRange
+
+class Notifier(private val context: Context) {
+
+    fun createChannels() {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_EVENTS, "Detected events", NotificationManager.IMPORTANCE_DEFAULT)
+                .apply { description = "Asks what to do with the photos and videos of a trip or event" },
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_COMPRESSION, "Video compression", NotificationManager.IMPORTANCE_LOW)
+                .apply { description = "Progress and results of compressing videos overnight" },
+        )
+    }
+
+    fun notifyEvent(event: EventEntity): Boolean {
+        val text = buildString {
+            append(formatDateRange(event.startAt, event.endAt))
+            append(" · ${event.photoCount} photos")
+            if (event.videoCount > 0) append(", ${event.videoCount} videos (${formatBytes(event.videoBytes)})")
+        }
+        val notification = NotificationCompat.Builder(context, CHANNEL_EVENTS)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("New event found: ${event.title}")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText("$text\nTap to choose an album, clean up blurry shots and shrink videos."))
+            .setContentIntent(openApp(MainActivity.EXTRA_EVENT_ID, event.id, event.id.toInt()))
+            .setAutoCancel(true)
+            .build()
+        return post(NOTIFICATION_EVENT_BASE + event.id.toInt(), notification)
+    }
+
+    fun notifyCompressionFinished(videoCount: Int, savedBytes: Long) {
+        val notification = NotificationCompat.Builder(context, CHANNEL_COMPRESSION)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Compressed $videoCount videos")
+            .setContentText("Tap to move the originals to trash and free ${formatBytes(savedBytes)}")
+            .setContentIntent(openApp(MainActivity.EXTRA_OPEN_CLEANUP, 1, REQUEST_CLEANUP))
+            .setAutoCancel(true)
+            .build()
+        post(NOTIFICATION_COMPRESSION_DONE, notification)
+    }
+
+    fun compressionProgress(current: Int, total: Int, name: String) =
+        NotificationCompat.Builder(context, CHANNEL_COMPRESSION)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Compressing videos ($current/$total)")
+            .setContentText(name)
+            .setOngoing(true)
+            .setSilent(true)
+            .setProgress(total, current - 1, false)
+            .build()
+
+    private fun openApp(extra: String, value: Long, requestCode: Int): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .putExtra(extra, value)
+        return PendingIntent.getActivity(context, requestCode, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    }
+
+    private fun post(id: Int, notification: android.app.Notification): Boolean {
+        val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (!granted || !NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
+        NotificationManagerCompat.from(context).notify(id, notification)
+        return true
+    }
+
+    companion object {
+        const val CHANNEL_EVENTS = "events"
+        const val CHANNEL_COMPRESSION = "compression"
+        const val NOTIFICATION_COMPRESSION_PROGRESS = 1
+        const val NOTIFICATION_COMPRESSION_DONE = 2
+        private const val NOTIFICATION_EVENT_BASE = 1000
+        private const val REQUEST_CLEANUP = -1
+    }
+}

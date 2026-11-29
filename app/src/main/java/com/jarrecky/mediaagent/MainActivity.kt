@@ -1,0 +1,107 @@
+package com.jarrecky.mediaagent
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
+import com.jarrecky.mediaagent.ui.cleanup.CleanupScreen
+import com.jarrecky.mediaagent.ui.events.EventsScreen
+import com.jarrecky.mediaagent.ui.onboarding.OnboardingScreen
+import com.jarrecky.mediaagent.ui.review.ReviewScreen
+import com.jarrecky.mediaagent.ui.settings.SettingsScreen
+import com.jarrecky.mediaagent.ui.theme.MediaAgentTheme
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.serialization.Serializable
+
+@Serializable object OnboardingRoute
+@Serializable object EventsRoute
+@Serializable data class ReviewRoute(val eventId: Long)
+@Serializable object SettingsRoute
+@Serializable object CleanupRoute
+
+class MainActivity : ComponentActivity() {
+
+    /** Set when a notification is tapped; consumed by the navigation host. */
+    private val deepLink = MutableStateFlow<Any?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        handleIntent(intent)
+        val settings = MediaAgentApp.container(this).settings
+        setContent {
+            MediaAgentTheme {
+                val s by settings.settings.collectAsState(initial = null)
+                val current = s
+                if (current == null) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                } else {
+                    // Decided once: finishing onboarding navigates away itself.
+                    val startOnboarding = remember { !current.onboardingDone }
+                    AppNavigation(startOnboarding)
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(intent: Intent?) {
+        val eventId = intent?.getLongExtra(EXTRA_EVENT_ID, -1) ?: -1
+        when {
+            eventId > 0 -> deepLink.value = ReviewRoute(eventId)
+            intent?.hasExtra(EXTRA_OPEN_CLEANUP) == true -> deepLink.value = CleanupRoute
+        }
+    }
+
+    @Composable
+    private fun AppNavigation(startOnboarding: Boolean) {
+        val nav = rememberNavController()
+        val link by deepLink.collectAsState()
+        LaunchedEffect(link) {
+            val target = link ?: return@LaunchedEffect
+            if (!startOnboarding) nav.navigate(target) { launchSingleTop = true }
+            deepLink.value = null
+        }
+        NavHost(nav, startDestination = if (startOnboarding) OnboardingRoute else EventsRoute) {
+            composable<OnboardingRoute> {
+                OnboardingScreen(onDone = { nav.navigate(EventsRoute) { popUpTo(OnboardingRoute) { inclusive = true } } })
+            }
+            composable<EventsRoute> {
+                EventsScreen(
+                    onOpenEvent = { nav.navigate(ReviewRoute(it)) },
+                    onOpenSettings = { nav.navigate(SettingsRoute) },
+                    onOpenCleanup = { nav.navigate(CleanupRoute) },
+                )
+            }
+            composable<ReviewRoute> { entry ->
+                ReviewScreen(eventId = entry.toRoute<ReviewRoute>().eventId, onBack = { nav.popBackStack() })
+            }
+            composable<SettingsRoute> { SettingsScreen(onBack = { nav.popBackStack() }) }
+            composable<CleanupRoute> { CleanupScreen(onBack = { nav.popBackStack() }) }
+        }
+    }
+
+    companion object {
+        const val EXTRA_EVENT_ID = "event_id"
+        const val EXTRA_OPEN_CLEANUP = "open_cleanup"
+    }
+}

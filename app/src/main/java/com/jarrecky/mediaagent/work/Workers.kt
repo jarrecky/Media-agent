@@ -1,0 +1,176 @@
+package com.jarrecky.mediaagent.work
+
+import android.content.Context
+import android.content.pm.ServiceInfo
+import android.net.Uri
+import android.os.Build
+import android.util.Log
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import com.jarrecky.mediaagent.MediaAgentApp
+import com.jarrecky.mediaagent.data.db.MediaEntity
+import com.jarrecky.mediaagent.data.db.TaskStatus
+import com.jarrecky.mediaagent.domain.compression.CompressionLevel
+import com.jarrecky.mediaagent.platform.MediaStoreScanner
+import kotlinx.coroutines.CancellationException
+import java.io.File
+import java.util.concurrent.TimeUnit
+
+class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result = try {
+        MediaAgentApp.container(applicationContext).scanEngine.run()
+        Result.success()
+    } catch (e: SecurityException) {
+        // Media permission was revoked; nothing to do until the user opens the app again.
+        Log.w(TAG, "Scan skipped: ${e.message}")
+        Result.success()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.e(TAG, "Scan failed", e)
+        Result.retry()
+    }
+
+    companion object { private const val TAG = "ScanWorker" }
+}
+
+/**
+ * Compresses queued videos one by one. It only runs while the phone is charging and (by
+ * default) idle; when the user picks the phone up, Android stops the worker, the current
+ * video is abandoned and redone next time, so the phone never slows down while in use.
+ */
+class CompressionWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+
+    override suspend fun doWork(): Result {
+        val c = MediaAgentApp.container(applicationContext)
+        val dao = c.db.compression()
+        var finished = 0
+        var saved = 0L
+        while (!isStopped) {
+            val tasks = dao.pending()
+            val task = tasks.firstOrNull() ?: break
+            tryForeground(c.notifier, finished + 1, finished + tasks.size, task.displayName)
+
+            dao.update(task.copy(status = TaskStatus.RUNNING, attempts = task.attempts + 1, updatedAt = System.currentTimeMillis()))
+            val source = Uri.parse(task.sourceUri)
+            val out = File(applicationContext.cacheDir, "compress-${task.mediaId}.mp4")
+            try {
+                val info = c.compressor.probe(source) ?: error("Cannot read video")
+                val level = CompressionLevel.valueOf(task.level)
+                c.compressor.compress(source, out, level, info)
+
+                val newSize = out.length()
+                if (newSize <= 0 || newSize >= task.originalBytes * 0.9) {
+                    // Already efficiently encoded; keeping two copies would waste space.
+                    dao.update(task.copy(status = TaskStatus.SKIPPED, outputBytes = newSize, error = "No meaningful saving", updatedAt = now()))
+                    continue
+                }
+                val path = c.actions.relativePathOf(source) ?: "Movies/"
+                val original = c.db.media().forEvent(task.eventId).firstOrNull { it.id == task.mediaId }
+                val name = task.displayName.substringBeforeLast('.') + MediaStoreScanner.COMPRESSED_SUFFIX + ".mp4"
+                val newUri = c.actions.insertVideo(out, name, path, original?.takenAt ?: System.currentTimeMillis())
+                    ?: error("Could not save compressed video")
+                // Register the copy so event detection never treats it as new media.
+                c.db.media().upsert(
+                    MediaEntity(
+                        id = newUri.lastPathSegment!!.toLong(), uri = newUri.toString(), displayName = name,
+                        mimeType = "video/mp4", isVideo = true, takenAt = original?.takenAt ?: now(), sizeBytes = newSize,
+                        width = 0, height = 0, durationMs = info.durationMs, latitude = original?.latitude,
+                        longitude = original?.longitude, eventId = task.eventId, generated = true,
+                    ),
+                )
+                dao.update(task.copy(status = TaskStatus.DONE, outputBytes = newSize, outputUri = newUri.toString(), error = null, updatedAt = now()))
+                finished++
+                saved += task.originalBytes - newSize
+            } catch (e: CancellationException) {
+                dao.update(task.copy(status = TaskStatus.QUEUED, updatedAt = now()))
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Compression failed for ${task.displayName}", e)
+                val status = if (task.attempts + 1 >= 3) TaskStatus.FAILED else TaskStatus.QUEUED
+                dao.update(task.copy(status = status, attempts = task.attempts + 1, error = e.message, updatedAt = now()))
+                if (status == TaskStatus.QUEUED) return Result.retry()
+            } finally {
+                out.delete()
+            }
+        }
+        if (finished > 0) c.notifier.notifyCompressionFinished(finished, saved)
+        return Result.success()
+    }
+
+    /** Asks for more than WorkManager's 10 minutes; Android may refuse when the app is in the background. */
+    private suspend fun tryForeground(notifier: Notifier, current: Int, total: Int, name: String) {
+        try {
+            val type = if (Build.VERSION.SDK_INT >= 35) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
+            else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            setForeground(ForegroundInfo(Notifier.NOTIFICATION_COMPRESSION_PROGRESS, notifier.compressionProgress(current, total, name), type))
+        } catch (e: Exception) {
+            Log.d(TAG, "Running without foreground service: ${e.message}")
+        }
+    }
+
+    private fun now() = System.currentTimeMillis()
+
+    companion object { private const val TAG = "CompressionWorker" }
+}
+
+object WorkScheduler {
+    private const val PERIODIC_SCAN = "periodic-scan"
+    private const val SCAN_NOW = "scan-now"
+    private const val COMPRESSION = "compression"
+    private const val PERIODIC_COMPRESSION = "periodic-compression"
+
+    fun schedulePeriodic(context: Context, compressOnlyWhenIdle: Boolean) {
+        val wm = WorkManager.getInstance(context)
+        wm.enqueueUniquePeriodicWork(
+            PERIODIC_SCAN,
+            ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<ScanWorker>(6, TimeUnit.HOURS)
+                .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build())
+                .build(),
+        )
+        // Safety net in case a queued compression was cancelled (e.g. after a reboot).
+        wm.enqueueUniquePeriodicWork(
+            PERIODIC_COMPRESSION,
+            ExistingPeriodicWorkPolicy.UPDATE,
+            PeriodicWorkRequestBuilder<CompressionWorker>(1, TimeUnit.DAYS)
+                .setConstraints(compressionConstraints(compressOnlyWhenIdle))
+                .build(),
+        )
+    }
+
+    fun scanNow(context: Context) {
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            SCAN_NOW,
+            ExistingWorkPolicy.KEEP,
+            OneTimeWorkRequestBuilder<ScanWorker>()
+                .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                .build(),
+        )
+    }
+
+    fun queueCompression(context: Context, compressOnlyWhenIdle: Boolean) {
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            COMPRESSION,
+            ExistingWorkPolicy.KEEP, // a running worker re-reads the queue after every video
+            OneTimeWorkRequestBuilder<CompressionWorker>()
+                .setConstraints(compressionConstraints(compressOnlyWhenIdle))
+                .build(),
+        )
+    }
+
+    private fun compressionConstraints(onlyWhenIdle: Boolean) = Constraints.Builder()
+        .setRequiresCharging(true)
+        .setRequiresBatteryNotLow(true)
+        .setRequiresStorageNotLow(true)
+        .setRequiresDeviceIdle(onlyWhenIdle)
+        .build()
+}
