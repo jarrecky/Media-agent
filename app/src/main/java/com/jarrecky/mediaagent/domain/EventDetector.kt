@@ -20,7 +20,7 @@ data class EventDetectionConfig(
     /** Media taken further than this from home counts as "away". */
     val minDistanceFromHomeKm: Double = 1.5,
     /** An event needs at least this many photos + videos. */
-    val minItems: Int = 5,
+    val minItems: Int = 3,
     /** A gap without any media longer than this splits two events. */
     val maxGapMs: Long = 36 * HOUR,
     /** Moving further than this from the event's centre starts a new event (e.g. next city on a road trip). */

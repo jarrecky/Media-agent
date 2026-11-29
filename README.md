@@ -21,7 +21,7 @@ Set it up once and it runs in the background. Nothing leaves the phone.
 | What | How |
 |---|---|
 | Finding "home" | Samples ~400 photos across the library and picks the place with photos on the most *distinct days*. You can also choose it in Settings. |
-| Detecting events | Media taken more than *X km* from home (default 1.5 km, so a friend's place across town counts too), close together in time (gaps < 36 h) and place (< 150 km apart). Needs ≥ 5 items by default (adjustable down to 1 in Settings). Photos without GPS inherit the location of neighbours taken within 3 h. |
+| Detecting events | Media taken more than *X km* from home (default 1.5 km, so a friend's place across town counts too), close together in time (gaps < 36 h) and place (< 150 km apart). Needs ≥ 3 items by default (adjustable down to 1 in Settings). Photos without GPS inherit the location of neighbours taken within 3 h. |
 | When to notify | Once the event has settled (no new media for 12 h) and you are back home, or 24 h have passed since the last item. |
 | Older photos | The first run scans the last 30 days. After that, one month further back per day. Events found in old photos trigger at most 2 notifications per day; the rest wait in the app's list. |
 | Blurry photos | Variance of the Laplacian on a 512 px thumbnail, compared with the event's median, since lighting varies between events. |

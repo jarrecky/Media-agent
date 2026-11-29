@@ -39,14 +39,14 @@ class EventDetectorTest {
 
     @Test
     fun `too few photos away from home is not an event`() {
-        val media = shots(t0, berlin, 4) + shots(t0 + day, krakow, 2)
+        val media = shots(t0, berlin, 2) + shots(t0 + day, krakow, 2)
         assertTrue(EventDetector().detect(media, krakow, now = t0 + 3 * day).isEmpty())
     }
 
     @Test
-    fun `five files away from home are enough for an event`() {
-        val media = shots(t0, friend, 5) + shots(t0 + 6 * hour, krakow, 1)
-        assertEquals(5, EventDetector().detect(media, krakow, now = t0 + 2 * day).single().mediaIds.size)
+    fun `three files away from home are enough for an event`() {
+        val media = shots(t0, friend, 3) + shots(t0 + 6 * hour, krakow, 1)
+        assertEquals(3, EventDetector().detect(media, krakow, now = t0 + 2 * day).single().mediaIds.size)
     }
 
     @Test
