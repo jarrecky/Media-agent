@@ -29,9 +29,21 @@ data class MediaEntity(
     val suggestion: Suggestion? = null,
     /** Created by this app (compressed copy); never part of event detection. */
     val generated: Boolean = false,
+    /** All AI models were available and have looked at this item. */
+    @ColumnInfo(defaultValue = "0") val aiAnalyzed: Boolean = false,
+    /** MediaPipe image embedding (quantized, 1 byte per dimension), for similarity. */
+    val embedding: ByteArray? = null,
+    /** SigLIP content label when confident: SCREENSHOT, DOCUMENT, PEOPLE, PLACE, FOOD, OTHER. */
+    val contentKind: String? = null,
+    /** SigLIP probability (0..1) that the photo is blurry. */
+    val aiBlurry: Float? = null,
+    /** Face Landmarker: someone clearly visible has both eyes closed. Null when no faces were found. */
+    val eyesClosed: Boolean? = null,
+    /** SigLIP video label: LESSON, PERFORMANCE, SOCIAL, OTHER. */
+    val videoKind: String? = null,
 )
 
-enum class Suggestion { BLURRY, DUPLICATE }
+enum class Suggestion { BLURRY, DUPLICATE, EYES_CLOSED }
 
 enum class EventStatus {
     /** Found, photos are being analysed. */
@@ -63,6 +75,8 @@ data class EventEntity(
     val notifiedAt: Long? = null,
     val createdAt: Long,
     val albumPath: String? = null,
+    /** Ignored because the user chose "don't suggest this place"; restored if they undo it. */
+    @ColumnInfo(defaultValue = "0") val ignoredForPlace: Boolean = false,
 )
 
 enum class TaskStatus { QUEUED, RUNNING, DONE, SKIPPED, FAILED, ORIGINAL_TRASHED }

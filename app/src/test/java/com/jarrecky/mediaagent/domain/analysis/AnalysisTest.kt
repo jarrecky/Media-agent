@@ -49,19 +49,60 @@ class AnalysisTest {
         assertTrue(PerceptualHash.hamming(ha, PerceptualHash.dHash(other, w, h)) > 8)
     }
 
+    private fun photo(id: Long, at: Long, hash: Long, sharp: Double, emb: ByteArray? = null, eyes: Boolean? = null, blur: Float? = null) =
+        PhotoFeatures(id, at, sharp, hash, emb, blur, eyes)
+
     @Test
     fun `duplicates keep the sharpest of a burst`() {
-        val groups = DuplicateFinder.findGroups(
+        val issues = SuggestionEngine.suggest(
             listOf(
-                AnalyzedPhoto(1, 0, hash = 0b1111, sharpness = 100.0),
-                AnalyzedPhoto(2, 2_000, hash = 0b1110, sharpness = 300.0),
-                AnalyzedPhoto(3, 4_000, hash = 0b1111, sharpness = 50.0),
-                AnalyzedPhoto(4, 10 * 60_000, hash = 0b1111, sharpness = 80.0), // same look, much later
-                AnalyzedPhoto(5, 5_000, hash = -1L, sharpness = 90.0), // different picture
+                photo(1, 0, hash = 0b1111, sharp = 100.0),
+                photo(2, 2_000, hash = 0b1110, sharp = 300.0),
+                photo(3, 4_000, hash = 0b1111, sharp = 90.0),
+                photo(4, 10 * 60_000, hash = 0b1111, sharp = 80.0), // same look, much later
+                photo(5, 5_000, hash = -1L, sharp = 95.0), // different picture
             ),
         )
-        assertEquals(1, groups.size)
-        assertEquals(2L, groups[0].keep)
-        assertEquals(setOf(1L, 3L), groups[0].duplicates.toSet())
+        assertEquals(PhotoIssue.DUPLICATE, issues[1])
+        assertEquals(PhotoIssue.DUPLICATE, issues[3])
+        assertEquals(null, issues[2])
+        assertEquals(null, issues[4])
+        assertEquals(null, issues[5])
+    }
+
+    @Test
+    fun `embeddings catch duplicates the pixel hash misses`() {
+        val a = byteArrayOf(10, 20, 30, 40)
+        val nearlyA = byteArrayOf(11, 20, 29, 41)
+        val issues = SuggestionEngine.suggest(
+            listOf(photo(1, 0, hash = 0, sharp = 200.0, emb = a), photo(2, 3_000, hash = -1L, sharp = 150.0, emb = nearlyA)),
+        )
+        assertEquals(PhotoIssue.DUPLICATE, issues[2])
+    }
+
+    @Test
+    fun `closed eyes are flagged only when a good shot of the same moment exists`() {
+        val scene = byteArrayOf(10, 20, 30, 40)
+        val other = byteArrayOf(-40, 30, -20, 10)
+        val withAlternative = SuggestionEngine.suggest(
+            listOf(
+                photo(1, 0, hash = 0, sharp = 200.0, emb = scene, eyes = true),
+                photo(2, 5 * 60_000, hash = -1L, sharp = 200.0, emb = byteArrayOf(10, 22, 29, 38), eyes = false),
+            ),
+        )
+        assertEquals(PhotoIssue.EYES_CLOSED, withAlternative[1])
+        val alone = SuggestionEngine.suggest(
+            listOf(photo(1, 0, hash = 0, sharp = 200.0, emb = scene, eyes = true), photo(2, 5 * 60_000, hash = -1L, sharp = 200.0, emb = other, eyes = false)),
+        )
+        assertEquals(null, alone[1])
+    }
+
+    @Test
+    fun `AI overrules a low sharpness score on a clean photo and confirms real blur`() {
+        val median = 400.0
+        assertTrue(SuggestionEngine.isBlurry(photo(1, 0, 0, sharp = 20.0), median)) // no AI: Laplacian decides
+        assertFalse(SuggestionEngine.isBlurry(photo(1, 0, 0, sharp = 20.0, blur = 0.6f), median)) // e.g. clear sky
+        assertTrue(SuggestionEngine.isBlurry(photo(1, 0, 0, sharp = 20.0, blur = 0.97f), median))
+        assertTrue(SuggestionEngine.isBlurry(photo(1, 0, 0, sharp = 300.0, blur = 0.97f), median)) // AI sure + below median
     }
 }

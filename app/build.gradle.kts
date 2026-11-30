@@ -18,6 +18,9 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
+        // The AI runtimes ship ~50 MB of native code per CPU type. 64-bit ARM covers phones
+        // from Android 11 on; add "x86_64" here to run on an emulator.
+        ndk { abiFilters += listOf("arm64-v8a") }
     }
 
     buildTypes {
@@ -35,6 +38,11 @@ android {
 
     buildFeatures {
         compose = true
+    }
+
+    androidResources {
+        // The label embeddings are read as-is; keep them uncompressed.
+        noCompress += "json"
     }
 }
 
@@ -71,6 +79,8 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.video)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.mediapipe.tasks.vision)
+    implementation(libs.onnxruntime.android)
 
     testImplementation(libs.junit)
 }

@@ -50,6 +50,16 @@ class EventDetectorTest {
     }
 
     @Test
+    fun `ignored place is treated like home`() {
+        val media = shots(t0, friend, 10) + shots(t0 + 6 * hour, krakow, 1)
+        val config = EventDetectionConfig(ignoredPlaces = listOf(friend to 1.0))
+        assertTrue(EventDetector(config).detect(media, krakow, now = t0 + 2 * day).isEmpty())
+        // A big "whole area" radius also covers a trip to Berlin.
+        val trip = shots(t0, berlin, 20) + shots(t0 + day, krakow, 1)
+        assertTrue(EventDetector(EventDetectionConfig(ignoredPlaces = listOf(berlin to 25.0))).detect(trip, krakow, now = t0 + 3 * day).isEmpty())
+    }
+
+    @Test
     fun `ongoing trip is not reported until it settles`() {
         val media = shots(t0, berlin, 30)
         assertTrue(EventDetector().detect(media, krakow, now = t0 + 6 * hour).isEmpty())

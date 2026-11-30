@@ -66,6 +66,16 @@ class Notifier(private val context: Context) {
         post(NOTIFICATION_COMPRESSION_DONE, notification)
     }
 
+    fun modelDownload() =
+        NotificationCompat.Builder(context, CHANNEL_COMPRESSION)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Downloading smart detection models")
+            .setContentText("About 100 MB, once. Everything runs on your phone.")
+            .setOngoing(true)
+            .setSilent(true)
+            .setProgress(0, 0, true)
+            .build()
+
     fun compressionProgress(current: Int, total: Int, name: String) =
         NotificationCompat.Builder(context, CHANNEL_COMPRESSION)
             .setSmallIcon(R.drawable.ic_notification)
@@ -98,6 +108,7 @@ class Notifier(private val context: Context) {
         const val CHANNEL_COMPRESSION = "compression"
         const val NOTIFICATION_COMPRESSION_PROGRESS = 1
         const val NOTIFICATION_COMPRESSION_DONE = 2
+        const val NOTIFICATION_MODEL_DOWNLOAD = 3
         private const val NOTIFICATION_EVENT_BASE = 1000
         private const val REQUEST_CLEANUP = -1
     }

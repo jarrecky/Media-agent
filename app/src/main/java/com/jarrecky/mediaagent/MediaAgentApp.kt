@@ -22,7 +22,10 @@ class MediaAgentApp : Application(), SingletonImageLoader.Factory {
         container.notifier.createChannels()
         scope.launch {
             val s = container.settings.current()
-            if (s.onboardingDone) WorkScheduler.schedulePeriodic(this@MediaAgentApp, s.compressOnlyWhenIdle)
+            if (s.onboardingDone) {
+                WorkScheduler.schedulePeriodic(this@MediaAgentApp, s.compressOnlyWhenIdle)
+                if (s.aiEnabled && !container.models.allReady()) WorkScheduler.downloadModels(this@MediaAgentApp)
+            }
         }
     }
 

@@ -27,6 +27,8 @@ data class EventDetectionConfig(
     val maxSpreadKm: Double = 150.0,
     /** Media without GPS inherits the location state of a geotagged neighbour this close in time. */
     val untaggedInheritWindowMs: Long = 3 * HOUR,
+    /** Places the user asked never to suggest (centre, radius km); treated like home. */
+    val ignoredPlaces: List<Pair<LatLon, Double>> = emptyList(),
     /** An event is only reported once nothing new was added to it for this long... */
     val settleMs: Long = 12 * HOUR,
     /** ...and either the user is back home, or this much time passed since the last item. */
@@ -132,7 +134,11 @@ class EventDetector(private val config: EventDetectionConfig = EventDetectionCon
 
     private fun classify(sorted: List<MediaPoint>, home: LatLon): List<Where> {
         val direct = sorted.map { p ->
-            p.location?.let { if (Geo.distanceKm(home, it) > config.minDistanceFromHomeKm) Where.AWAY else Where.HOME }
+            p.location?.let { loc ->
+                val nearHome = Geo.distanceKm(home, loc) <= config.minDistanceFromHomeKm
+                val ignored = config.ignoredPlaces.any { (center, radius) -> Geo.distanceKm(center, loc) <= radius }
+                if (nearHome || ignored) Where.HOME else Where.AWAY
+            }
         }
         return sorted.indices.map { i ->
             direct[i] ?: run {

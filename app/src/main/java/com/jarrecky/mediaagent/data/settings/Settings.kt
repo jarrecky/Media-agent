@@ -13,6 +13,9 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.jarrecky.mediaagent.domain.LatLon
 import com.jarrecky.mediaagent.domain.compression.VideoAction
 import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
@@ -34,7 +37,22 @@ data class UserSettings(
     val compressOnlyWhenIdle: Boolean = true,
     val backlogMonthsPerDay: Int = 1,
     val maxBacklogNotificationsPerDay: Int = 2,
+    /** Download and use the on-device AI models. */
+    val aiEnabled: Boolean = true,
+    /** Suggested action for videos that look like a class or workshop recap. */
+    val lessonVideoAction: VideoAction = VideoAction.COMPRESS_HIGH,
+    /** Suggested action for videos that look like a performance or showcase. */
+    val performanceVideoAction: VideoAction = VideoAction.COMPRESS_LIGHT,
+    /** Pre-select screenshots and photos of documents to stay out of albums. */
+    val leaveOutScreenshots: Boolean = true,
+    /** Places the user asked never to suggest as events/albums. */
+    val ignoredPlaces: List<IgnoredPlace> = emptyList(),
 )
+
+@Serializable
+data class IgnoredPlace(val id: String, val lat: Double, val lon: Double, val radiusKm: Double, val label: String) {
+    val center get() = LatLon(lat, lon)
+}
 
 /** Background bookkeeping, not shown to the user. */
 data class ScanState(
@@ -67,6 +85,11 @@ class SettingsRepository(private val context: Context) {
         val onlyIdle = booleanPreferencesKey("only_idle")
         val backlogMonths = intPreferencesKey("backlog_months_per_day")
         val backlogNotifMax = intPreferencesKey("backlog_notif_max")
+        val aiEnabled = booleanPreferencesKey("ai_enabled")
+        val lessonAction = stringPreferencesKey("lesson_video_action")
+        val performanceAction = stringPreferencesKey("performance_video_action")
+        val leaveOutScreenshots = booleanPreferencesKey("leave_out_screenshots")
+        val ignoredPlaces = stringPreferencesKey("ignored_places")
 
         val forwardAdded = longPreferencesKey("scan_forward_added")
         val backlogCursor = longPreferencesKey("scan_backlog_cursor")
@@ -111,6 +134,11 @@ class SettingsRepository(private val context: Context) {
             p[K.onlyIdle] = s.compressOnlyWhenIdle
             p[K.backlogMonths] = s.backlogMonthsPerDay
             p[K.backlogNotifMax] = s.maxBacklogNotificationsPerDay
+            p[K.aiEnabled] = s.aiEnabled
+            p[K.lessonAction] = s.lessonVideoAction.name
+            p[K.performanceAction] = s.performanceVideoAction.name
+            p[K.leaveOutScreenshots] = s.leaveOutScreenshots
+            p[K.ignoredPlaces] = json.encodeToString(ListSerializer(IgnoredPlace.serializer()), s.ignoredPlaces)
         }
     }
 
@@ -155,6 +183,19 @@ class SettingsRepository(private val context: Context) {
             compressOnlyWhenIdle = p[K.onlyIdle] ?: true,
             backlogMonthsPerDay = p[K.backlogMonths] ?: 1,
             maxBacklogNotificationsPerDay = p[K.backlogNotifMax] ?: 2,
+            aiEnabled = p[K.aiEnabled] ?: true,
+            lessonVideoAction = p[K.lessonAction].toVideoAction() ?: VideoAction.COMPRESS_HIGH,
+            performanceVideoAction = p[K.performanceAction].toVideoAction() ?: VideoAction.COMPRESS_LIGHT,
+            leaveOutScreenshots = p[K.leaveOutScreenshots] ?: true,
+            ignoredPlaces = p[K.ignoredPlaces]?.let {
+                runCatching { json.decodeFromString(ListSerializer(IgnoredPlace.serializer()), it) }.getOrNull()
+            } ?: emptyList(),
         )
+    }
+
+    private fun String?.toVideoAction() = this?.let { runCatching { VideoAction.valueOf(it) }.getOrNull() }
+
+    private companion object {
+        val json = Json { ignoreUnknownKeys = true }
     }
 }

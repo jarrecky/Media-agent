@@ -1,6 +1,7 @@
 package com.jarrecky.mediaagent.data.db
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -8,8 +9,9 @@ import androidx.room.withTransaction
 
 @Database(
     entities = [MediaEntity::class, EventEntity::class, CompressionTaskEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = true,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun media(): MediaDao

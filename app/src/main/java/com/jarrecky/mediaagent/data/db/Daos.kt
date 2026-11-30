@@ -31,6 +31,20 @@ interface MediaDao {
     @Query("UPDATE media SET sharpness = :sharpness, dHash = :hash WHERE id = :id")
     suspend fun setAnalysis(id: Long, sharpness: Double?, hash: Long?)
 
+    @Query(
+        "UPDATE media SET embedding = :embedding, contentKind = :contentKind, aiBlurry = :aiBlurry, " +
+            "eyesClosed = :eyesClosed, videoKind = :videoKind, aiAnalyzed = :complete WHERE id = :id",
+    )
+    suspend fun setAi(
+        id: Long,
+        embedding: ByteArray?,
+        contentKind: String?,
+        aiBlurry: Float?,
+        eyesClosed: Boolean?,
+        videoKind: String?,
+        complete: Boolean,
+    )
+
     @Query("UPDATE media SET suggestion = :suggestion WHERE id = :id")
     suspend fun setSuggestion(id: Long, suggestion: Suggestion?)
 

@@ -107,13 +107,15 @@ fun OnboardingScreen(onDone: () -> Unit) {
                     val s = container.settings.current()
                     WorkScheduler.schedulePeriodic(context, s.compressOnlyWhenIdle)
                     WorkScheduler.scanNow(context)
+                    if (s.aiEnabled) WorkScheduler.downloadModels(context)
                     onDone()
                 }
             },
         ) { Text("Start") }
         Text(
             "The first scan looks at the last 30 days. Older photos are then checked one month per day, " +
-                "with at most 2 notifications a day about them.",
+                "with at most 2 notifications a day about them. On Wi-Fi the app also downloads its " +
+                "smart detection models once (about 100 MB); you can turn this off in Settings.",
             style = MaterialTheme.typography.bodySmall,
         )
     }

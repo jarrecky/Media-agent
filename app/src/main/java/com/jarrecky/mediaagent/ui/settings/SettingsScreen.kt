@@ -22,6 +22,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -42,7 +43,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.jarrecky.mediaagent.MediaAgentApp
+import com.jarrecky.mediaagent.data.settings.IgnoredPlaces
 import com.jarrecky.mediaagent.data.settings.UserSettings
+import com.jarrecky.mediaagent.platform.ai.AiModel
+import com.jarrecky.mediaagent.platform.ai.ModelStatus
+import com.jarrecky.mediaagent.ui.formatBytes
 import com.jarrecky.mediaagent.domain.HomeDetector
 import com.jarrecky.mediaagent.domain.compression.VideoAction
 import com.jarrecky.mediaagent.ui.label
@@ -103,6 +108,57 @@ fun SettingsScreen(onBack: () -> Unit) {
                 display = { "${it.toInt()}" },
             ) { v -> update { it.copy(minItems = v.toInt()) } }
 
+            Section("Places not suggested")
+            if (st.ignoredPlaces.isEmpty()) {
+                Text(
+                    "None. In an event, tap \"Don't suggest … again\" for places you visit often.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            st.ignoredPlaces.forEach { place ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(place.label, style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            if (place.radiusKm >= 10) "Whole area, within ${place.radiusKm.toInt()} km" else "Within ${place.radiusKm} km",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    TextButton(onClick = {
+                        scope.launch {
+                            IgnoredPlaces.remove(c, place)
+                            WorkScheduler.scanNow(context)
+                        }
+                    }) { Text("Suggest again") }
+                }
+            }
+
+            Section("Smart detection (on-device AI)")
+            SwitchSetting(
+                "Use smart detection",
+                st.aiEnabled,
+                help = "Downloads ${formatBytes(c.models.totalBytes)} once, on Wi-Fi. The models run only on your phone; no photo leaves it.",
+            ) { v ->
+                scope.launch {
+                    c.settings.update { it.copy(aiEnabled = v) }
+                    if (v) WorkScheduler.downloadModels(context)
+                }
+            }
+            if (st.aiEnabled) ModelsStatus()
+            VideoActionSetting(
+                title = "Videos that look like a class recap",
+                current = st.lessonVideoAction,
+            ) { v -> update { it.copy(lessonVideoAction = v) } }
+            VideoActionSetting(
+                title = "Videos that look like a performance",
+                current = st.performanceVideoAction,
+            ) { v -> update { it.copy(performanceVideoAction = v) } }
+            SwitchSetting(
+                "Leave screenshots and documents out of albums",
+                st.leaveOutScreenshots,
+                help = "Pre-selected only; you can still add them in the review screen.",
+            ) { v -> update { it.copy(leaveOutScreenshots = v) } }
+
             Section("Older photos")
             SliderSetting(
                 title = "Months of old photos to scan per day",
@@ -120,7 +176,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             SwitchSetting("Put photos into an album", st.defaultCreateAlbum) { v -> update { it.copy(defaultCreateAlbum = v) } }
             SwitchSetting("Pre-select blurry photos for removal", st.defaultRemoveBlurry) { v -> update { it.copy(defaultRemoveBlurry = v) } }
             SwitchSetting("Pre-select duplicates for removal", st.defaultRemoveDuplicates) { v -> update { it.copy(defaultRemoveDuplicates = v) } }
-            VideoActionSetting(st.defaultVideoAction) { v -> update { it.copy(defaultVideoAction = v) } }
+            VideoActionSetting(title = "Videos", current = st.defaultVideoAction, showHelp = true) { v -> update { it.copy(defaultVideoAction = v) } }
 
             Section("Compression")
             SwitchSetting(
@@ -218,19 +274,65 @@ private fun SliderSetting(
 }
 
 @Composable
-private fun VideoActionSetting(current: VideoAction, onChange: (VideoAction) -> Unit) {
+private fun ModelsStatus() {
+    val context = LocalContext.current
+    val c = remember { MediaAgentApp.container(context) }
+    val status by c.models.status.collectAsState()
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        AiModel.entries.forEach { m ->
+            Column {
+                Text(m.title, style = MaterialTheme.typography.bodyMedium)
+                Text(m.purpose, style = MaterialTheme.typography.bodySmall)
+                val st = status[m]
+                Text(
+                    when (st) {
+                        ModelStatus.Ready -> "Ready · ${formatBytes(m.sizeBytes)}"
+                        is ModelStatus.Downloading -> "Downloading ${st.percent}% of ${formatBytes(m.sizeBytes)}"
+                        is ModelStatus.Failed -> "Download failed: ${st.message}. It will be retried."
+                        else -> "Waiting for Wi-Fi · ${formatBytes(m.sizeBytes)}"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                if (st is ModelStatus.Downloading) {
+                    LinearProgressIndicator(progress = { st.percent / 100f }, modifier = Modifier.fillMaxWidth())
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val allReady = status.values.all { it == ModelStatus.Ready }
+            val downloading = status.values.any { it is ModelStatus.Downloading }
+            if (!allReady && !downloading) {
+                OutlinedButton(onClick = { WorkScheduler.downloadModels(context, anyNetwork = true) }) { Text("Download now") }
+            }
+            if (status.values.any { it == ModelStatus.Ready } && !downloading) {
+                TextButton(onClick = { c.models.deleteAll() }) { Text("Delete models") }
+            }
+        }
+        Text(
+            "\"Download now\" may use mobile data. Otherwise the download waits for Wi-Fi.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+@Composable
+private fun VideoActionSetting(title: String, current: VideoAction, showHelp: Boolean = false, onChange: (VideoAction) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Column {
-        Text("Videos", style = MaterialTheme.typography.bodyLarge)
+        Text(title, style = MaterialTheme.typography.bodyLarge)
         Box {
             OutlinedButton(onClick = { open = true }) { Text(current.label()) }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 VideoAction.entries.forEach { a -> DropdownMenuItem(text = { Text(a.label()) }, onClick = { open = false; onChange(a) }) }
             }
         }
-        Text(
-            "Light keeps full HD for showcases; Medium (720p) is usually plenty for class recaps; High (480p) saves the most.",
-            style = MaterialTheme.typography.bodySmall,
-        )
+        if (showHelp) {
+            Text(
+                "Used when smart detection can't tell what a video shows. Light keeps full HD for showcases; " +
+                    "Medium (720p) is usually plenty for class recaps; High (480p) saves the most.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
     }
 }

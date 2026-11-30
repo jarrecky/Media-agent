@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -41,6 +42,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -191,8 +193,14 @@ private fun applyLabel(s: ReviewState): String {
 private fun photosSubtitle(s: ReviewState): String {
     val blurry = s.suggested.count { it.suggestion == Suggestion.BLURRY }
     val dup = s.suggested.count { it.suggestion == Suggestion.DUPLICATE }
-    return if (s.suggested.isEmpty()) "No blurry or duplicate photos found." else
-        "$blurry look blurry, $dup are near-duplicates (the sharpest of each burst is kept). Tap to change. Removed photos go to the trash for 30 days."
+    val eyes = s.suggested.count { it.suggestion == Suggestion.EYES_CLOSED }
+    if (s.suggested.isEmpty()) return "No blurry or duplicate photos found."
+    val parts = buildList {
+        if (blurry > 0) add("$blurry look blurry")
+        if (dup > 0) add("$dup are near-duplicates (the best shot of each burst is kept)")
+        if (eyes > 0) add("$eyes have closed eyes and a better shot of the same moment exists")
+    }
+    return parts.joinToString(", ") + ". Tap to change. Removed photos go to the trash for 30 days."
 }
 
 @Composable
@@ -201,6 +209,13 @@ private fun Summary(s: ReviewState) {
     Column(Modifier.padding(bottom = 8.dp)) {
         Text(formatDateRange(e.startAt, e.endAt), style = MaterialTheme.typography.titleMedium)
         Text("${e.photoCount} photos · ${e.videoCount} videos · ${formatBytes(e.totalBytes)}", style = MaterialTheme.typography.bodyMedium)
+        if (s.aiPending) {
+            Text(
+                "Smart detection is still downloading; suggestions will improve automatically once it's ready.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
     }
 }
 
@@ -214,6 +229,12 @@ private fun AlbumSection(s: ReviewState, vm: ReviewViewModel) {
                     Text("Moves the files into ${s.albumBase}/<album name>.", style = MaterialTheme.typography.bodySmall)
                 }
                 Switch(checked = s.createAlbum, onCheckedChange = vm::setCreateAlbum)
+            }
+            var askIgnore by remember { mutableStateOf(false) }
+            TextButton(onClick = { askIgnore = true }) { Text("Don't suggest ${s.event?.placeName ?: "this place"} again") }
+            if (askIgnore) IgnorePlaceDialog(s.event?.placeName ?: "this place", onDismiss = { askIgnore = false }) { radius ->
+                askIgnore = false
+                vm.ignorePlace(radius)
             }
             if (s.createAlbum) {
                 OutlinedTextField(
@@ -230,6 +251,9 @@ private fun AlbumSection(s: ReviewState, vm: ReviewViewModel) {
                         append("$photos photos and $videos videos will go into this album")
                         if (excluded > 0) append(" ($excluded left out)")
                         append(". Tap an item below to leave it out; it then stays where it is now.")
+                        if (items.any { it.contentKind in ReviewViewModel.NOT_FOR_ALBUM }) {
+                            append(" Screenshots and documents start out left out.")
+                        }
                         val removed = s.removedIds().size
                         if (removed > 0) append(" The $removed items marked for removal are not included.")
                     },
@@ -244,6 +268,17 @@ private fun AlbumSection(s: ReviewState, vm: ReviewViewModel) {
 private fun AlbumTile(m: MediaEntity, excluded: Boolean, onClick: () -> Unit) {
     Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(6.dp)).clickable(onClick = onClick)) {
         AsyncImage(model = m.uri, contentDescription = m.displayName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        val kindLabel = when (m.contentKind) {
+            "SCREENSHOT" -> "Screenshot"
+            "DOCUMENT" -> "Document"
+            else -> null
+        }
+        if (kindLabel != null) {
+            Text(
+                kindLabel, color = Color.White, style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.align(Alignment.TopStart).background(Color(0x99000000)).padding(horizontal = 4.dp, vertical = 2.dp),
+            )
+        }
         if (m.isVideo) {
             Row(
                 Modifier.align(Alignment.BottomStart).background(Color(0x99000000)).padding(horizontal = 4.dp, vertical = 2.dp),
@@ -266,6 +301,37 @@ private fun AlbumTile(m: MediaEntity, excluded: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
+private fun IgnorePlaceDialog(place: String, onDismiss: () -> Unit, onConfirm: (Double) -> Unit) {
+    var wholeArea by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Don't suggest $place") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    "Photos taken there will be treated like photos from home: no more events, notifications " +
+                        "or album suggestions for it. This event is set aside. You can undo this in Settings.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Row(Modifier.fillMaxWidth().clickable { wholeArea = false }, verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = !wholeArea, onClick = { wholeArea = false })
+                    Text("Just this spot (within $SPOT_KM km)")
+                }
+                Row(Modifier.fillMaxWidth().clickable { wholeArea = true }, verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = wholeArea, onClick = { wholeArea = true })
+                    Text("The whole area (within $AREA_KM km)")
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onConfirm(if (wholeArea) AREA_KM else SPOT_KM) }) { Text("Don't suggest") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+private const val SPOT_KM = 1.0
+private const val AREA_KM = 25.0
+
+@Composable
 private fun SectionHeader(title: String, subtitle: String) {
     Column(Modifier.padding(top = 12.dp, bottom = 4.dp)) {
         Text(title, style = MaterialTheme.typography.titleLarge)
@@ -278,7 +344,11 @@ private fun PhotoTile(m: MediaEntity, selected: Boolean, onClick: () -> Unit) {
     Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(6.dp)).clickable(onClick = onClick)) {
         AsyncImage(model = m.uri, contentDescription = m.displayName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         Text(
-            if (m.suggestion == Suggestion.BLURRY) "Blurry" else "Duplicate",
+            when (m.suggestion) {
+                Suggestion.BLURRY -> "Blurry"
+                Suggestion.EYES_CLOSED -> "Eyes closed"
+                else -> "Duplicate"
+            },
             color = Color.White,
             style = MaterialTheme.typography.labelSmall,
             modifier = Modifier.align(Alignment.BottomStart).background(Color(0x99000000)).padding(horizontal = 4.dp, vertical = 2.dp),
@@ -312,6 +382,12 @@ private fun VideoRow(v: MediaEntity, action: VideoAction, onChange: (VideoAction
             )
             Column(Modifier.weight(1f)) {
                 Text("${formatDuration(v.durationMs)} · ${formatBytes(v.sizeBytes)}", style = MaterialTheme.typography.bodyMedium)
+                when (v.videoKind) {
+                    "LESSON" -> "Looks like a class recap"
+                    "PERFORMANCE" -> "Looks like a performance"
+                    "SOCIAL" -> "Looks like social dancing"
+                    else -> null
+                }?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary) }
                 val estimate = action.level?.let { lvl ->
                     val bitrate = if (v.durationMs > 0) (v.sizeBytes * 8_000 / v.durationMs).toInt() else null
                     lvl.estimateBytes(v.durationMs, v.width, v.height, bitrate).coerceAtMost(v.sizeBytes)

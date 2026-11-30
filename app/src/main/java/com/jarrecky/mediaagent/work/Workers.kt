@@ -7,7 +7,9 @@ import android.os.Build
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
+import androidx.work.NetworkType
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
@@ -34,7 +36,9 @@ import java.util.concurrent.TimeUnit
 
 class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = try {
-        MediaAgentApp.container(applicationContext).scanEngine.run()
+        val finished = MediaAgentApp.container(applicationContext).scanEngine.run()
+        // Big events can take several passes to analyse; queue the next one right away.
+        if (!finished) WorkScheduler.continueScan(applicationContext)
         Result.success()
     } catch (e: SecurityException) {
         // Media permission was revoked; nothing to do until the user opens the app again.
@@ -174,9 +178,37 @@ class CompressionWorker(context: Context, params: WorkerParameters) : CoroutineW
     }
 }
 
+/** Downloads the AI models (~102 MB), then re-runs analysis so pending events get better suggestions. */
+class ModelDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val c = MediaAgentApp.container(applicationContext)
+        if (!c.settings.current().aiEnabled) return Result.success()
+        try {
+            val type = ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            setForeground(ForegroundInfo(Notifier.NOTIFICATION_MODEL_DOWNLOAD, c.notifier.modelDownload(), type))
+        } catch (e: Exception) {
+            Log.d(TAG, "Downloading without foreground service: ${e.message}")
+        }
+        return try {
+            c.models.downloadMissing()
+            WorkScheduler.scanNow(applicationContext)
+            Result.success()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Model download failed", e)
+            if (runAttemptCount < 5) Result.retry() else Result.failure()
+        }
+    }
+
+    companion object { private const val TAG = "ModelDownloadWorker" }
+}
+
 object WorkScheduler {
     private const val PERIODIC_SCAN = "periodic-scan"
     private const val SCAN_NOW = "scan-now"
+    private const val SCAN_CONTINUE = "scan-continue"
+    const val MODEL_DOWNLOAD = "ai-model-download"
     const val COMPRESSION = "compression"
     const val COMPRESSION_NOW = "compression-now"
     const val PERIODIC_COMPRESSION = "periodic-compression"
@@ -206,6 +238,38 @@ object WorkScheduler {
             ExistingWorkPolicy.KEEP,
             OneTimeWorkRequestBuilder<ScanWorker>()
                 .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                .build(),
+        )
+    }
+
+    /** Runs after the current pass (APPEND), so a pass never cancels itself. */
+    fun continueScan(context: Context) {
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            SCAN_CONTINUE,
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
+            OneTimeWorkRequestBuilder<ScanWorker>()
+                .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build())
+                .build(),
+        )
+    }
+
+    /**
+     * Downloads the AI models. By default only on Wi-Fi (unmetered); [anyNetwork] is the
+     * "Download now" button, which also allows mobile data.
+     */
+    fun downloadModels(context: Context, anyNetwork: Boolean = false) {
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            MODEL_DOWNLOAD,
+            if (anyNetwork) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
+            OneTimeWorkRequestBuilder<ModelDownloadWorker>()
+                .setConstraints(
+                    Constraints.Builder()
+                        .setRequiredNetworkType(if (anyNetwork) NetworkType.CONNECTED else NetworkType.UNMETERED)
+                        .setRequiresBatteryNotLow(true)
+                        .setRequiresStorageNotLow(true)
+                        .build(),
+                )
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10, TimeUnit.MINUTES)
                 .build(),
         )
     }

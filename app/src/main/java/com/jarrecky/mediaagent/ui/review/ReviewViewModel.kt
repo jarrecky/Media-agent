@@ -12,6 +12,8 @@ import com.jarrecky.mediaagent.data.db.EventStatus
 import com.jarrecky.mediaagent.data.db.MediaEntity
 import com.jarrecky.mediaagent.data.db.Suggestion
 import com.jarrecky.mediaagent.data.db.TaskStatus
+import com.jarrecky.mediaagent.data.settings.IgnoredPlaces
+import com.jarrecky.mediaagent.domain.LatLon
 import com.jarrecky.mediaagent.domain.compression.VideoAction
 import com.jarrecky.mediaagent.ui.formatDateRange
 import com.jarrecky.mediaagent.ui.sanitizeFolderName
@@ -38,6 +40,8 @@ data class ReviewState(
     val albumBase: String = "Pictures",
     /** Items the user chose to leave out of the album; they stay where they are. */
     val excludeFromAlbum: Set<Long> = emptySet(),
+    /** Smart detection is on but its models are still downloading. */
+    val aiPending: Boolean = false,
     val applying: Boolean = false,
     val message: String? = null,
     val finished: Boolean = false,
@@ -83,6 +87,7 @@ class ReviewViewModel(app: Application, private val eventId: Long) : AndroidView
                     (it.suggestion == Suggestion.DUPLICATE && s.defaultRemoveDuplicates)
             }.map { it.id }.toSet()
             val videos = allMedia.filter { it.isVideo }
+            val leaveOut = if (s.leaveOutScreenshots) allMedia.filter { it.contentKind in NOT_FOR_ALBUM }.map { it.id }.toSet() else emptySet()
             val name = event?.let { sanitizeFolderName("${it.placeName ?: "Trip"} ${formatDateRange(it.startAt, it.endAt)}") } ?: ""
             _state.value = ReviewState(
                 loading = false,
@@ -91,7 +96,15 @@ class ReviewViewModel(app: Application, private val eventId: Long) : AndroidView
                 suggested = suggested,
                 removeIds = remove,
                 videos = videos,
-                videoActions = videos.associate { it.id to s.defaultVideoAction },
+                videoActions = videos.associate {
+                    it.id to when (it.videoKind) {
+                        "LESSON" -> s.lessonVideoAction
+                        "PERFORMANCE" -> s.performanceVideoAction
+                        else -> s.defaultVideoAction
+                    }
+                },
+                excludeFromAlbum = leaveOut,
+                aiPending = s.aiEnabled && !c.models.allReady(),
                 createAlbum = s.defaultCreateAlbum,
                 albumName = name,
                 albumBase = s.albumBaseFolder,
@@ -120,6 +133,14 @@ class ReviewViewModel(app: Application, private val eventId: Long) : AndroidView
     fun setAlbumName(v: String) = _state.update { it.copy(albumName = v) }
 
     fun dismissMessage() = _state.update { it.copy(message = null) }
+
+    /** "Don't suggest this place": future trips there are treated like home; undo in Settings. */
+    fun ignorePlace(radiusKm: Double) = viewModelScope.launch {
+        val e = _state.value.event ?: return@launch
+        val label = e.placeName ?: String.format(java.util.Locale.US, "%.3f, %.3f", e.centerLat, e.centerLon)
+        IgnoredPlaces.add(c, LatLon(e.centerLat, e.centerLon), radiusKm, label)
+        _state.update { it.copy(finished = true, message = "$label won't be suggested anymore. You can undo this in Settings.") }
+    }
 
     fun ignoreEvent() = viewModelScope.launch {
         c.db.events().setStatus(eventId, EventStatus.IGNORED)
@@ -213,6 +234,9 @@ class ReviewViewModel(app: Application, private val eventId: Long) : AndroidView
     }
 
     companion object {
+        /** Content kinds that usually don't belong in a trip album. */
+        val NOT_FOR_ALBUM = setOf("SCREENSHOT", "DOCUMENT")
+
         /** Keeps each consent request well below Binder's transaction size limit. */
         private const val CONSENT_CHUNK = 1000
     }

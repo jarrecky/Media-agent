@@ -13,12 +13,13 @@ import com.jarrecky.mediaagent.domain.EventDetector
 import com.jarrecky.mediaagent.domain.HomeDetector
 import com.jarrecky.mediaagent.domain.LatLon
 import com.jarrecky.mediaagent.domain.MediaPoint
-import com.jarrecky.mediaagent.domain.analysis.AnalyzedPhoto
-import com.jarrecky.mediaagent.domain.analysis.BlurDetector
-import com.jarrecky.mediaagent.domain.analysis.DuplicateFinder
+import com.jarrecky.mediaagent.domain.analysis.PhotoFeatures
+import com.jarrecky.mediaagent.domain.analysis.SuggestionEngine
 import com.jarrecky.mediaagent.platform.MediaStoreScanner
 import com.jarrecky.mediaagent.platform.PhotoAnalyzer
 import com.jarrecky.mediaagent.platform.PlaceNamer
+import com.jarrecky.mediaagent.platform.ai.AiAnalyzer
+import com.jarrecky.mediaagent.platform.ai.ModelManager
 import com.jarrecky.mediaagent.ui.formatDateRange
 import java.time.LocalDate
 import java.time.ZoneId
@@ -36,16 +37,24 @@ class ScanEngine(
     private val analyzer: PhotoAnalyzer,
     private val placeNamer: PlaceNamer,
     private val notifier: Notifier,
+    private val models: ModelManager,
+    private val aiFactory: () -> AiAnalyzer,
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
 ) {
 
-    suspend fun run(now: Long = System.currentTimeMillis()) {
+    /**
+     * @param budgetMs time this pass may spend analysing photos. Returns false when analysis
+     *   did not finish; the caller schedules another pass to continue.
+     */
+    suspend fun run(now: Long = System.currentTimeMillis(), budgetMs: Long = 7 * 60_000): Boolean {
+        val deadline = System.currentTimeMillis() + budgetMs
         ensureHome(now)
         scanNew(now)
         scanBacklogSlice(now)
         detectEvents(now)
-        analyzePending()
+        val finished = analyzePending(deadline)
         notifyPending(now)
+        return finished
     }
 
     private suspend fun ensureHome(now: Long) {
@@ -96,7 +105,13 @@ class ScanEngine(
         val home = s.home ?: return
         val state = settings.currentScanState()
         val unassigned = db.media().unassigned()
-        val detector = EventDetector(EventDetectionConfig(minDistanceFromHomeKm = s.minDistanceKm, minItems = s.minItems))
+        val detector = EventDetector(
+            EventDetectionConfig(
+                minDistanceFromHomeKm = s.minDistanceKm,
+                minItems = s.minItems,
+                ignoredPlaces = s.ignoredPlaces.map { it.center to it.radiusKm },
+            ),
+        )
         val events = detector.detect(
             media = unassigned.map { MediaPoint(it.id, it.takenAt, it.latLon()) },
             home = home,
@@ -127,29 +142,69 @@ class ScanEngine(
         }
     }
 
-    /** Blur + duplicate suggestions for every event that has not been analysed yet. */
-    private suspend fun analyzePending() {
-        for (event in db.events().withStatus(EventStatus.ANALYZING)) {
-            val photos = db.media().forEvent(event.id).filter { !it.isVideo }
-            val analyzed = photos.mapNotNull { p ->
-                val r = p.sharpness?.let { PhotoAnalyzer.Result(it, p.dHash ?: 0) }
-                    ?: analyzer.analyze(Uri.parse(p.uri))?.also { db.media().setAnalysis(p.id, it.sharpness, it.hash) }
-                r?.let { AnalyzedPhoto(p.id, p.takenAt, it.hash, it.sharpness) }
-            }
-            if (analyzed.isNotEmpty()) {
-                val median = analyzed.map { it.sharpness }.sorted()[analyzed.size / 2]
-                val duplicates = DuplicateFinder.findGroups(analyzed).flatMap { it.duplicates }.toSet()
-                for (a in analyzed) {
-                    val suggestion = when {
-                        a.id in duplicates -> Suggestion.DUPLICATE
-                        BlurDetector.isBlurry(a.sharpness, median) -> Suggestion.BLURRY
-                        else -> null
-                    }
-                    db.media().setSuggestion(a.id, suggestion)
+    /**
+     * Analyses new events (then marks them ready for review) and, once the AI models are
+     * downloaded, re-analyses events still waiting for review so their suggestions improve.
+     */
+    private suspend fun analyzePending(deadline: Long): Boolean {
+        val useAi = settings.current().aiEnabled && models.anyReady()
+        val upgrade = if (useAi) db.events().withStatus(EventStatus.NEEDS_REVIEW) else emptyList()
+        val events = db.events().withStatus(EventStatus.ANALYZING) + upgrade
+        if (events.isEmpty()) return true
+
+        val ai = if (useAi) aiFactory() else null
+        try {
+            for (event in events) {
+                val media = db.media().forEvent(event.id).filter { !it.generated }
+                for (m in media) {
+                    val needsBasic = !m.isVideo && m.sharpness == null
+                    val needsAi = ai != null && ai.available && !m.aiAnalyzed
+                    if (!needsBasic && !needsAi) continue
+                    if (System.currentTimeMillis() > deadline) return false
+                    analyzeOne(m, ai.takeIf { needsAi })
                 }
+                applySuggestions(event.id)
+                if (event.status == EventStatus.ANALYZING) db.events().setStatus(event.id, EventStatus.NEEDS_REVIEW)
             }
-            db.events().setStatus(event.id, EventStatus.NEEDS_REVIEW)
+        } finally {
+            ai?.close()
         }
+        return true
+    }
+
+    private suspend fun analyzeOne(m: MediaEntity, ai: AiAnalyzer?) {
+        val uri = Uri.parse(m.uri)
+        val nameKind = if (m.displayName.startsWith("Screenshot", ignoreCase = true)) "SCREENSHOT" else null
+        if (m.isVideo) {
+            if (ai == null) return
+            val frames = analyzer.videoFrames(uri, m.durationMs)
+            val kind = ai.classifyVideo(frames)
+            frames.forEach { it.recycle() }
+            db.media().setAi(m.id, null, null, null, null, kind, complete = ai.complete)
+            return
+        }
+        val bitmap = analyzer.loadThumbnail(uri) ?: return
+        try {
+            if (m.sharpness == null) analyzer.analyze(bitmap).let { db.media().setAnalysis(m.id, it.sharpness, it.hash) }
+            if (ai != null) {
+                val r = ai.analyzePhoto(bitmap)
+                db.media().setAi(m.id, r.embedding, nameKind ?: r.contentKind, r.blurry, r.eyesClosed, null, complete = ai.complete)
+            } else if (nameKind != null) {
+                db.media().setAi(m.id, null, nameKind, null, null, null, complete = false)
+            }
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    private suspend fun applySuggestions(eventId: Long) {
+        val photos = db.media().forEvent(eventId).filter { !it.isVideo && !it.generated && it.sharpness != null }
+        val issues = SuggestionEngine.suggest(
+            photos.map {
+                PhotoFeatures(it.id, it.takenAt, it.sharpness!!, it.dHash ?: 0, it.embedding, it.aiBlurry, it.eyesClosed)
+            },
+        )
+        for (p in photos) db.media().setSuggestion(p.id, issues[p.id]?.let { Suggestion.valueOf(it.name) })
     }
 
     /**
