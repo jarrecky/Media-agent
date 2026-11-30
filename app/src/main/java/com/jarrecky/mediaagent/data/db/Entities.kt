@@ -106,3 +106,23 @@ data class CompressionTaskEntity(
     val error: String? = null,
     @ColumnInfo(defaultValue = "0") val updatedAt: Long = 0,
 )
+
+/** A user-defined video category, e.g. "Dance classes" -> High compression. */
+@Entity(tableName = "video_categories")
+data class VideoCategoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val action: String,
+    val createdAt: Long,
+)
+
+/** One example video the user picked for a category: its SigLIP fingerprint and a small thumbnail. */
+@Entity(tableName = "category_examples", indices = [Index("categoryId")])
+data class CategoryExampleEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val categoryId: Long,
+    val embedding: ByteArray,
+    /** JPEG in the app's files folder; the picked video itself is only readable for a short time. */
+    val thumbnailPath: String?,
+    val addedAt: Long,
+)

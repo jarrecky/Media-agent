@@ -14,6 +14,7 @@ import com.jarrecky.mediaagent.data.db.Suggestion
 import com.jarrecky.mediaagent.data.db.TaskStatus
 import com.jarrecky.mediaagent.data.db.VideoChoiceEntity
 import com.jarrecky.mediaagent.domain.ai.VideoActionLearner
+import com.jarrecky.mediaagent.domain.ai.VideoCategoryMatcher
 import com.jarrecky.mediaagent.domain.ai.Vectors
 import com.jarrecky.mediaagent.data.settings.IgnoredPlaces
 import com.jarrecky.mediaagent.domain.LatLon
@@ -43,6 +44,8 @@ data class ReviewState(
     val albumBase: String = "Pictures",
     /** Items the user chose to leave out of the album; they stay where they are. */
     val excludeFromAlbum: Set<Long> = emptySet(),
+    /** Videos that match one of the user's categories (category name). */
+    val categoryMatch: Map<Long, VideoCategoryMatcher.Match> = emptyMap(),
     /** Levels pre-selected from the user's past choices for similar videos. */
     val learned: Map<Long, VideoActionLearner.Suggestion> = emptyMap(),
     /** Smart detection is on but its models are still downloading. */
@@ -95,6 +98,16 @@ class ReviewViewModel(app: Application, private val eventId: Long) : AndroidView
             val examples = c.db.videoChoices().all().mapNotNull { e ->
                 runCatching { VideoActionLearner.Example(Vectors.fromBytes(e.embedding), VideoAction.valueOf(e.action)) }.getOrNull()
             }
+            val allExamples = c.db.categories().allExamples().groupBy { it.categoryId }
+            val categories = c.db.categories().all().map { cat ->
+                VideoCategoryMatcher.Category(
+                    cat.id, cat.name, VideoAction.valueOf(cat.action),
+                    allExamples[cat.id].orEmpty().map { Vectors.fromBytes(it.embedding) },
+                )
+            }
+            val matches = videos.mapNotNull { v ->
+                v.videoEmbedding?.let { emb -> VideoCategoryMatcher.match(Vectors.fromBytes(emb), categories)?.let { v.id to it } }
+            }.toMap()
             val learned = videos.mapNotNull { v ->
                 v.videoEmbedding?.let { emb -> VideoActionLearner.suggest(Vectors.fromBytes(emb), examples)?.let { v.id to it } }
             }.toMap()
@@ -107,7 +120,11 @@ class ReviewViewModel(app: Application, private val eventId: Long) : AndroidView
                 suggested = suggested,
                 removeIds = remove,
                 videos = videos,
-                videoActions = videos.associate { it.id to (learned[it.id]?.action ?: s.defaultVideoAction) },
+                // The user's own categories first, then what was learned from past choices, then the default.
+                videoActions = videos.associate {
+                    it.id to (matches[it.id]?.category?.action ?: learned[it.id]?.action ?: s.defaultVideoAction)
+                },
+                categoryMatch = matches,
                 learned = learned,
                 excludeFromAlbum = leaveOut,
                 aiPending = s.aiEnabled && !c.models.allReady(),

@@ -74,6 +74,7 @@ import coil3.compose.AsyncImage
 import com.jarrecky.mediaagent.data.db.MediaEntity
 import com.jarrecky.mediaagent.data.db.Suggestion
 import com.jarrecky.mediaagent.domain.ai.VideoActionLearner
+import com.jarrecky.mediaagent.domain.ai.VideoCategoryMatcher
 import com.jarrecky.mediaagent.domain.compression.VideoAction
 import com.jarrecky.mediaagent.ui.formatBytes
 import com.jarrecky.mediaagent.ui.formatDateRange
@@ -188,6 +189,7 @@ fun ReviewScreen(eventId: Long, onBack: () -> Unit) {
                         v,
                         state.videoActions[v.id] ?: VideoAction.KEEP_ORIGINAL,
                         state.learned[v.id],
+                        state.categoryMatch[v.id],
                         onSetRemoved = { vm.setRemoved(v, it) },
                     ) { vm.setVideoAction(v.id, it) }
                 }
@@ -424,6 +426,7 @@ private fun VideoRow(
     v: MediaEntity,
     action: VideoAction,
     learned: VideoActionLearner.Suggestion?,
+    categoryMatch: VideoCategoryMatcher.Match?,
     onSetRemoved: (Boolean) -> Unit,
     onChange: (VideoAction) -> Unit,
 ) {
@@ -435,7 +438,15 @@ private fun VideoRow(
             )
             Column(Modifier.weight(1f)) {
                 Text("${formatDuration(v.durationMs)} · ${formatBytes(v.sizeBytes)}", style = MaterialTheme.typography.bodyMedium)
-                learned?.takeIf { it.action == action }?.let {
+                val category = categoryMatch?.takeIf { it.category.action == action }
+                category?.let {
+                    Text(
+                        "Matches your category “${it.category.name}”",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                learned?.takeIf { category == null && it.action == action }?.let {
                     Text(
                         "Suggested: you chose ${it.action.shortLabel()} for ${it.basedOn} similar ${if (it.basedOn == 1) "video" else "videos"}",
                         style = MaterialTheme.typography.labelMedium,

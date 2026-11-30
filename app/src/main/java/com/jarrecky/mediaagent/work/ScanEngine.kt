@@ -69,7 +69,12 @@ class ScanEngine(
 
     /** Developer reset: forgets everything the scans found. Waits for a running scan to stop first. */
     suspend fun clearScanData() = runLock.withLock {
+        // Categories are the user's own setup, not scan data: keep them.
+        val categories = db.categories().all()
+        val examples = db.categories().allExamples()
         withContext(Dispatchers.IO) { db.clearAllTables() }
+        categories.forEach { db.categories().insert(it) }
+        db.categories().insertExamples(examples)
         settings.updateScanState { ScanState() }
         notifier.cancelAll()
     }

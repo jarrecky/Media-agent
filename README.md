@@ -108,6 +108,16 @@ at least 60% of the similarity-weighted vote agrees, it pre-selects that level a
 proposes deleting a video. Settings shows how many choices it has learned from and can
 forget them.
 
+### Video categories
+
+Settings → Video categories: you define categories like "Dance classes → High" or "Showcases →
+Original" by picking 2–5 example videos with the system photo picker. There are no text
+descriptions and no extra model; each example gets the same SigLIP fingerprint as scanned
+videos. A new video gets a category's level when its closest example is similar enough
+(cosine ≥ 0.76) and at least 0.02 ahead of any category with a different level. The review
+screen says "Matches your category …". Priority: your categories, then learned choices, then
+the default level. Matching judges what the video looks like, not its sound or who is in it.
+
 ### Places not suggested
 
 In an event, "Don't suggest <place> again" treats that spot (1 km) or the whole area (25 km)

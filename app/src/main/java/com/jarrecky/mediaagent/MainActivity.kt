@@ -19,6 +19,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import com.jarrecky.mediaagent.ui.categories.CategoriesScreen
 import com.jarrecky.mediaagent.ui.cleanup.CleanupScreen
 import com.jarrecky.mediaagent.ui.events.EventsScreen
 import com.jarrecky.mediaagent.ui.onboarding.OnboardingScreen
@@ -33,6 +34,7 @@ import kotlinx.serialization.Serializable
 @Serializable data class ReviewRoute(val eventId: Long)
 @Serializable object SettingsRoute
 @Serializable object CleanupRoute
+@Serializable object CategoriesRoute
 
 class MainActivity : ComponentActivity() {
 
@@ -95,7 +97,10 @@ class MainActivity : ComponentActivity() {
             composable<ReviewRoute> { entry ->
                 ReviewScreen(eventId = entry.toRoute<ReviewRoute>().eventId, onBack = { nav.popBackStack() })
             }
-            composable<SettingsRoute> { SettingsScreen(onBack = { nav.popBackStack() }) }
+            composable<SettingsRoute> {
+                SettingsScreen(onBack = { nav.popBackStack() }, onOpenCategories = { nav.navigate(CategoriesRoute) })
+            }
+            composable<CategoriesRoute> { CategoriesScreen(onBack = { nav.popBackStack() }) }
             composable<CleanupRoute> { CleanupScreen(onBack = { nav.popBackStack() }) }
         }
     }

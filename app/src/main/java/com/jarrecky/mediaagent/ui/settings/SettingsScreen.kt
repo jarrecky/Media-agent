@@ -60,7 +60,7 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onOpenCategories: () -> Unit) {
     val context = LocalContext.current
     val c = remember { MediaAgentApp.container(context) }
     val s by c.settings.settings.collectAsState(initial = null)
@@ -147,6 +147,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                 }
             }
             if (st.aiEnabled) ModelsStatus()
+            VideoCategoriesEntry(onOpenCategories)
             LearnedVideos()
             SwitchSetting(
                 "Leave screenshots and documents out of albums",
@@ -203,7 +204,7 @@ private fun DeveloperTools() {
     Section("Developer (debug builds only)")
     Text(
         "Forgets all scanned media, events, the compression queue and learned video choices, and removes " +
-            "the app's notifications. Your settings, ignored places, downloaded AI models and your actual " +
+            "the app's notifications. Your settings, ignored places, video categories, downloaded AI models and your actual " +
             "photos and videos are not touched.",
         style = MaterialTheme.typography.bodySmall,
     )
@@ -309,6 +310,22 @@ private fun SliderSetting(
         Text("$title: ${display(local)}", style = MaterialTheme.typography.bodyLarge)
         help?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         Slider(value = local, onValueChange = { local = it }, valueRange = range, steps = steps, onValueChangeFinished = { onCommit(local) })
+    }
+}
+
+@Composable
+private fun VideoCategoriesEntry(onOpen: () -> Unit) {
+    val context = LocalContext.current
+    val c = remember { MediaAgentApp.container(context) }
+    val categories by c.db.categories().observeAll().collectAsState(initial = emptyList())
+    Column {
+        Text("Video categories", style = MaterialTheme.typography.bodyLarge)
+        Text(
+            if (categories.isEmpty()) "Define categories like \"Dance classes → High\" by picking a few example videos."
+            else categories.joinToString(" · ") { "${it.name} → ${VideoAction.valueOf(it.action).label()}" },
+            style = MaterialTheme.typography.bodySmall,
+        )
+        OutlinedButton(onClick = onOpen) { Text(if (categories.isEmpty()) "Set up categories" else "Edit categories") }
     }
 }
 

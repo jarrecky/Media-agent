@@ -134,3 +134,39 @@ interface VideoChoiceDao {
     @Query("DELETE FROM video_choices")
     suspend fun deleteAll()
 }
+
+@Dao
+interface CategoryDao {
+    @Insert
+    suspend fun insert(category: VideoCategoryEntity): Long
+
+    @Update
+    suspend fun update(category: VideoCategoryEntity)
+
+    @Query("SELECT * FROM video_categories ORDER BY createdAt")
+    fun observeAll(): Flow<List<VideoCategoryEntity>>
+
+    @Query("SELECT * FROM video_categories")
+    suspend fun all(): List<VideoCategoryEntity>
+
+    @Insert
+    suspend fun insertExamples(examples: List<CategoryExampleEntity>)
+
+    @Query("SELECT * FROM category_examples ORDER BY addedAt")
+    fun observeExamples(): Flow<List<CategoryExampleEntity>>
+
+    @Query("SELECT * FROM category_examples")
+    suspend fun allExamples(): List<CategoryExampleEntity>
+
+    @Query("SELECT * FROM category_examples WHERE categoryId = :categoryId")
+    suspend fun examplesOf(categoryId: Long): List<CategoryExampleEntity>
+
+    @Query("DELETE FROM category_examples WHERE id = :exampleId")
+    suspend fun deleteExample(exampleId: Long)
+
+    @Query("DELETE FROM category_examples WHERE categoryId = :categoryId")
+    suspend fun deleteExamplesOf(categoryId: Long)
+
+    @Query("DELETE FROM video_categories WHERE id = :categoryId")
+    suspend fun delete(categoryId: Long)
+}

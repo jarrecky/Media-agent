@@ -10,6 +10,7 @@ import com.jarrecky.mediaagent.platform.PlaceNamer
 import com.jarrecky.mediaagent.platform.VideoCompressor
 import com.jarrecky.mediaagent.platform.ai.AiAnalyzer
 import com.jarrecky.mediaagent.platform.ai.ModelManager
+import com.jarrecky.mediaagent.platform.ai.VideoFingerprinter
 import com.jarrecky.mediaagent.work.Notifier
 import com.jarrecky.mediaagent.work.ScanEngine
 
@@ -24,5 +25,7 @@ class AppContainer(context: Context) {
     val notifier = Notifier(app)
     val placeNamer = PlaceNamer(app)
     val models = ModelManager(app)
-    val scanEngine = ScanEngine(db, settings, scanner, PhotoAnalyzer(app), placeNamer, notifier, models, { AiAnalyzer(app, models) })
+    val photoAnalyzer = PhotoAnalyzer(app)
+    val fingerprinter = VideoFingerprinter(app, models, photoAnalyzer)
+    val scanEngine = ScanEngine(db, settings, scanner, photoAnalyzer, placeNamer, notifier, models, { AiAnalyzer(app, models) })
 }
