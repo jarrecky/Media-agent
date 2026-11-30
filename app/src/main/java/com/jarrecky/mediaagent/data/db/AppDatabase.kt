@@ -14,13 +14,14 @@ import androidx.room.withTransaction
         MediaEntity::class, EventEntity::class, CompressionTaskEntity::class, VideoChoiceEntity::class,
         VideoCategoryEntity::class, CategoryExampleEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3, spec = AppDatabase.DropVideoKind::class),
         AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5),
+        AutoMigration(from = 5, to = 6),
     ],
 )
 abstract class AppDatabase : RoomDatabase() {

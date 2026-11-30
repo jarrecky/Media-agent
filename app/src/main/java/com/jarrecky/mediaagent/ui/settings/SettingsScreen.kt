@@ -201,6 +201,12 @@ fun SettingsScreen(onBack: () -> Unit, onOpenCategories: () -> Unit) {
                         c.db.media().resetRuleChecked()
                     }
                 }
+                SliderSetting(
+                    title = "Videos per day",
+                    value = st.ageRuleBatchSize.toFloat(), range = 1f..50f, steps = 48,
+                    display = { "${it.toInt()}" },
+                    help = "Each day's batch is compressed overnight; then a notification lets you check them.",
+                ) { v -> update { it.copy(ageRuleBatchSize = v.toInt()) } }
                 VideoActionSetting(
                     title = "Compress them to",
                     current = st.ageRuleAction,

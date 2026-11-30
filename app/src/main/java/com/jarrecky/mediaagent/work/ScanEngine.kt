@@ -281,13 +281,19 @@ class ScanEngine(
         // With categories defined, a video can only be decided once it can be compared with them.
         if (categories.isNotEmpty() && !canFingerprint) return true
 
+        // One batch per day: at most N videos are queued, then one notification for them.
+        val today = LocalDate.now(zone()).toEpochDay()
+        var room = s.ageRuleBatchSize - db.compression().countInBatch(today)
+        if (room <= 0) return true
         val candidates = db.media().ageRuleCandidates(rule.cutoff(now, zone()))
         if (candidates.isEmpty()) return true
         val ai = if (categories.isNotEmpty()) aiFactory() else null
         var queued = 0
         try {
-            report(ScanProgress(ScanPhase.OLD_VIDEOS, 0, candidates.size))
+            val batch = room
+            report(ScanProgress(ScanPhase.OLD_VIDEOS, 0, batch))
             candidates.forEachIndexed { i, m ->
+                if (room <= 0) return true
                 if (System.currentTimeMillis() > deadline) return false
                 val fingerprint: FloatArray? = if (ai == null) null else videoFingerprint(m, ai)
                 val categoryAction = fingerprint?.let { VideoCategoryMatcher.match(it, categories)?.category?.action }
@@ -299,13 +305,15 @@ class ScanEngine(
                                 mediaId = m.id, eventId = m.eventId ?: CompressionTaskEntity.NO_EVENT, sourceUri = m.uri,
                                 displayName = m.displayName, level = level.name, status = TaskStatus.QUEUED,
                                 originalBytes = m.sizeBytes, updatedAt = now,
+                                source = CompressionTaskEntity.SOURCE_AGE_RULE, batchDay = today,
                             ),
                         ),
                     )
                     queued++
+                    room--
                 }
                 db.media().markRuleChecked(m.id)
-                report(ScanProgress(ScanPhase.OLD_VIDEOS, i + 1, candidates.size))
+                report(ScanProgress(ScanPhase.OLD_VIDEOS, batch - room, batch))
             }
         } finally {
             ai?.close()

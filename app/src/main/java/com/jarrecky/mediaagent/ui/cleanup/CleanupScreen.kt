@@ -76,7 +76,8 @@ fun CleanupScreen(onBack: () -> Unit) {
     val settings by c.settings.settings.collectAsState(initial = null)
     val onlyIdle = settings?.compressOnlyWhenIdle ?: true
     val queued = tasks.filter { it.status == TaskStatus.QUEUED || it.status == TaskStatus.RUNNING }
-    val ready = tasks.filter { it.status == TaskStatus.DONE }
+    // Old videos compressed by the rule are confirmed on their own screen.
+    val ready = tasks.filter { it.status == TaskStatus.DONE && it.source == CompressionTaskEntity.SOURCE_EVENT }
     val savable = ready.sumOf { it.originalBytes - (it.outputBytes ?: it.originalBytes) }
 
     Scaffold(

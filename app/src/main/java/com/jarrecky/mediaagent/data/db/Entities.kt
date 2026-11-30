@@ -90,7 +90,13 @@ data class EventEntity(
     @ColumnInfo(defaultValue = "0") val ignoredForPlace: Boolean = false,
 )
 
-enum class TaskStatus { QUEUED, RUNNING, DONE, SKIPPED, FAILED, ORIGINAL_TRASHED }
+enum class TaskStatus {
+    QUEUED, RUNNING, DONE, SKIPPED, FAILED, ORIGINAL_TRASHED,
+    /** User undid an automatic compression: copy deleted, original kept, never touched again. */
+    REVERTED,
+    /** User deleted the video: original trashed and copy deleted. */
+    DELETED,
+}
 
 /** A video waiting to be compressed while the phone is idle and charging. */
 @Entity(tableName = "compression_tasks", indices = [Index("eventId"), Index("status")])
@@ -107,10 +113,18 @@ data class CompressionTaskEntity(
     val attempts: Int = 0,
     val error: String? = null,
     @ColumnInfo(defaultValue = "0") val updatedAt: Long = 0,
+    /** Who queued it: [SOURCE_EVENT] (the user, in an event review) or [SOURCE_AGE_RULE]. */
+    @ColumnInfo(defaultValue = "EVENT") val source: String = SOURCE_EVENT,
+    /** Day (epoch day) of the old-videos batch this belongs to. */
+    val batchDay: Long? = null,
+    /** The "I reduced the size of N old videos" notification already covered it. */
+    @ColumnInfo(defaultValue = "0") val notified: Boolean = false,
 ) {
     companion object {
         /** [eventId] of videos queued by the old-videos rule that belong to no event. */
         const val NO_EVENT = 0L
+        const val SOURCE_EVENT = "EVENT"
+        const val SOURCE_AGE_RULE = "AGE_RULE"
     }
 }
 

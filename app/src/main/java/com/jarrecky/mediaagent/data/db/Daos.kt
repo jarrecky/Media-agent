@@ -130,7 +130,7 @@ interface CompressionDao {
     suspend fun resetRunning()
 
     /** "Try again" for a skipped or failed video. */
-    @Query("UPDATE compression_tasks SET status = 'QUEUED', attempts = 0, error = NULL, outputBytes = NULL, outputUri = NULL WHERE mediaId = :mediaId")
+    @Query("UPDATE compression_tasks SET status = 'QUEUED', attempts = 0, error = NULL, outputBytes = NULL, outputUri = NULL, notified = 0 WHERE mediaId = :mediaId")
     suspend fun requeue(mediaId: Long)
 
     @Query("SELECT * FROM compression_tasks WHERE status = 'DONE' ORDER BY updatedAt")
@@ -138,6 +138,32 @@ interface CompressionDao {
 
     @Query("SELECT * FROM compression_tasks ORDER BY updatedAt DESC")
     fun observeAll(): Flow<List<CompressionTaskEntity>>
+
+    @Query("SELECT * FROM compression_tasks WHERE source = 'AGE_RULE' ORDER BY updatedAt DESC")
+    fun observeOldVideos(): Flow<List<CompressionTaskEntity>>
+
+    @Query("SELECT COUNT(*) FROM compression_tasks WHERE source = 'AGE_RULE' AND batchDay = :day")
+    suspend fun countInBatch(day: Long): Int
+
+    /** Old-video tasks finished compressing that no notification has mentioned yet. */
+    @Query("SELECT * FROM compression_tasks WHERE source = 'AGE_RULE' AND status = 'DONE' AND notified = 0")
+    suspend fun unnotifiedOldVideos(): List<CompressionTaskEntity>
+
+    @Query("SELECT COUNT(*) FROM compression_tasks WHERE source = 'AGE_RULE' AND status IN ('QUEUED', 'RUNNING')")
+    suspend fun pendingOldVideos(): Int
+
+    @Query("UPDATE compression_tasks SET notified = 1 WHERE mediaId IN (:ids)")
+    suspend fun markNotified(ids: List<Long>)
+
+    @Query("UPDATE compression_tasks SET status = :status, updatedAt = :now WHERE mediaId IN (:ids)")
+    suspend fun setStatus(ids: List<Long>, status: TaskStatus, now: Long)
+
+    /** Compress again at another level, as part of today's batch. */
+    @Query(
+        "UPDATE compression_tasks SET status = 'QUEUED', level = :level, attempts = 0, error = NULL, outputBytes = NULL, " +
+            "outputUri = NULL, notified = 0, batchDay = :day, updatedAt = :now WHERE mediaId = :mediaId",
+    )
+    suspend fun requeueAtLevel(mediaId: Long, level: String, day: Long, now: Long)
 
     @Query("UPDATE compression_tasks SET status = 'ORIGINAL_TRASHED' WHERE mediaId IN (:ids)")
     suspend fun markOriginalsTrashed(ids: List<Long>)

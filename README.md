@@ -130,6 +130,14 @@ SigLIP model is downloaded so they can be compared. Queued videos compress overn
 other, and originals are only trashed after the user confirms. Changing the rule or the
 categories makes the app re-check videos it hasn't queued yet.
 
+The rule works in daily batches (default 10 videos per day, adjustable). Once a day's batch is
+compressed, a notification says "I reduced the size of 10 old videos"; tapping it, or the card
+on the events screen, opens Old videos. There each video can be played (compressed copy and
+original) and set to: keep compressed (original to trash), compress again at another level
+(comes back in a later batch), undo and keep the original (copy deleted, never touched by the
+rule again), or delete the video (original to trash and copy deleted). One Apply runs it all
+with a single system confirmation for the trash.
+
 Priority for a video's level: categories → old-videos rule → learned choices → default.
 
 ### Places not suggested

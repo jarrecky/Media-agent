@@ -62,7 +62,7 @@ fun describeScan(s: ScanState): String = when {
         ScanPhase.OLDER_MEDIA -> "Scanning older photos · ${s.done} checked"
         ScanPhase.EVENTS -> "Detecting events…"
         ScanPhase.ANALYZING -> if (s.total > 0) "Analysing photos and videos · ${s.done} of ${s.total}" else "Analysing photos and videos…"
-        ScanPhase.OLD_VIDEOS -> "Checking old videos for compression · ${s.done} of ${s.total}"
+        ScanPhase.OLD_VIDEOS -> "Picking today's old videos to compress · ${s.done} of ${s.total}"
         ScanPhase.FINISHING -> "Finishing…"
     }
 }

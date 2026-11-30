@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.jarrecky.mediaagent.MediaAgentApp
+import com.jarrecky.mediaagent.data.db.CompressionTaskEntity
 import com.jarrecky.mediaagent.data.db.EventEntity
 import com.jarrecky.mediaagent.data.db.EventStatus
 import com.jarrecky.mediaagent.data.db.TaskStatus
@@ -65,7 +66,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 @Composable
-fun EventsScreen(onOpenEvent: (Long) -> Unit, onOpenSettings: () -> Unit, onOpenCleanup: () -> Unit) {
+fun EventsScreen(onOpenEvent: (Long) -> Unit, onOpenSettings: () -> Unit, onOpenCleanup: () -> Unit, onOpenOldVideos: () -> Unit) {
     val context = LocalContext.current
     val container = remember { MediaAgentApp.container(context) }
     val events by container.db.events().observeAll().collectAsState(initial = emptyList())
@@ -79,7 +80,10 @@ fun EventsScreen(onOpenEvent: (Long) -> Unit, onOpenSettings: () -> Unit, onOpen
     val toReview = events.filter { it.status == EventStatus.NEEDS_REVIEW || it.status == EventStatus.ANALYZING }
     val done = events.filter { it.status == EventStatus.DONE || it.status == EventStatus.IGNORED }
     val cleanupCount = tasks.count { it.status == TaskStatus.DONE }
-    val queuedCount = tasks.count { it.status == TaskStatus.QUEUED || it.status == TaskStatus.RUNNING }
+    val queuedCount = tasks.count {
+        (it.status == TaskStatus.QUEUED || it.status == TaskStatus.RUNNING) && it.source == CompressionTaskEntity.SOURCE_EVENT
+    }
+    val oldToCheck = tasks.count { it.source == CompressionTaskEntity.SOURCE_AGE_RULE && it.status == TaskStatus.DONE }
 
     // Tell the user when a scan they could see finishes.
     var wasBusy by remember { mutableStateOf(false) }
@@ -152,6 +156,16 @@ fun EventsScreen(onOpenEvent: (Long) -> Unit, onOpenSettings: () -> Unit, onOpen
                     queuedVideos = queuedCount,
                     onOpenCleanup = onOpenCleanup,
                 )
+            }
+            if (oldToCheck > 0) {
+                item {
+                    Card(Modifier.fillMaxWidth().clickable(onClick = onOpenOldVideos)) {
+                        Column(Modifier.padding(16.dp)) {
+                            Text("I reduced the size of $oldToCheck old ${if (oldToCheck == 1) "video" else "videos"}", style = MaterialTheme.typography.titleMedium)
+                            Text("Tap to check them: keep, undo, delete or pick another level.", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
             }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

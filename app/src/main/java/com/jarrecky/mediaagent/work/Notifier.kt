@@ -85,6 +85,20 @@ class Notifier(private val context: Context) {
             .setProgress(0, 0, true)
             .build()
 
+    fun notifyOldVideosReady(count: Int, savedBytes: Long) {
+        val title = "I reduced the size of $count old ${plural(count, "video")}"
+        val text = "Saved ${formatBytes(savedBytes)}. Tap to check them: keep, undo, delete or pick another level."
+        val notification = NotificationCompat.Builder(context, CHANNEL_COMPRESSION)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(openApp(MainActivity.EXTRA_OPEN_OLD_VIDEOS, 1, REQUEST_OLD_VIDEOS))
+            .setAutoCancel(true)
+            .build()
+        post(NOTIFICATION_OLD_VIDEOS, notification)
+    }
+
     fun compressionProgress(current: Int, total: Int, name: String) =
         NotificationCompat.Builder(context, CHANNEL_COMPRESSION)
             .setSmallIcon(R.drawable.ic_notification)
@@ -123,6 +137,8 @@ class Notifier(private val context: Context) {
         const val NOTIFICATION_COMPRESSION_DONE = 2
         const val NOTIFICATION_MODEL_DOWNLOAD = 3
         const val NOTIFICATION_SCAN = 4
+        const val NOTIFICATION_OLD_VIDEOS = 5
+        private const val REQUEST_OLD_VIDEOS = -2
         private const val NOTIFICATION_EVENT_BASE = 1000
         private const val REQUEST_CLEANUP = -1
     }

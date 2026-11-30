@@ -47,6 +47,8 @@ data class UserSettings(
     val ageRuleEnabled: Boolean = false,
     val ageRuleMonths: Int = 15,
     val ageRuleAction: VideoAction = VideoAction.COMPRESS_MEDIUM,
+    /** How many old videos the rule queues per day (one batch, one notification). */
+    val ageRuleBatchSize: Int = 10,
 )
 
 @Serializable
@@ -91,6 +93,7 @@ class SettingsRepository(private val context: Context) {
         val ageRuleEnabled = booleanPreferencesKey("age_rule_enabled")
         val ageRuleMonths = intPreferencesKey("age_rule_months")
         val ageRuleAction = stringPreferencesKey("age_rule_action")
+        val ageRuleBatch = intPreferencesKey("age_rule_batch")
 
         val forwardAdded = longPreferencesKey("scan_forward_added")
         val backlogCursor = longPreferencesKey("scan_backlog_cursor")
@@ -141,6 +144,7 @@ class SettingsRepository(private val context: Context) {
             p[K.ageRuleEnabled] = s.ageRuleEnabled
             p[K.ageRuleMonths] = s.ageRuleMonths
             p[K.ageRuleAction] = s.ageRuleAction.name
+            p[K.ageRuleBatch] = s.ageRuleBatchSize
         }
     }
 
@@ -193,6 +197,7 @@ class SettingsRepository(private val context: Context) {
             ageRuleEnabled = p[K.ageRuleEnabled] ?: false,
             ageRuleMonths = p[K.ageRuleMonths] ?: 15,
             ageRuleAction = p[K.ageRuleAction]?.let { runCatching { VideoAction.valueOf(it) }.getOrNull() } ?: VideoAction.COMPRESS_MEDIUM,
+            ageRuleBatchSize = p[K.ageRuleBatch] ?: 10,
         )
     }
 

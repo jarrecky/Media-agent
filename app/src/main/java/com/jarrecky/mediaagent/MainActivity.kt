@@ -22,6 +22,7 @@ import androidx.navigation.toRoute
 import com.jarrecky.mediaagent.ui.categories.CategoriesScreen
 import com.jarrecky.mediaagent.ui.cleanup.CleanupScreen
 import com.jarrecky.mediaagent.ui.events.EventsScreen
+import com.jarrecky.mediaagent.ui.oldvideos.OldVideosScreen
 import com.jarrecky.mediaagent.ui.onboarding.OnboardingScreen
 import com.jarrecky.mediaagent.ui.review.ReviewScreen
 import com.jarrecky.mediaagent.ui.settings.SettingsScreen
@@ -35,6 +36,7 @@ import kotlinx.serialization.Serializable
 @Serializable object SettingsRoute
 @Serializable object CleanupRoute
 @Serializable object CategoriesRoute
+@Serializable object OldVideosRoute
 
 class MainActivity : ComponentActivity() {
 
@@ -71,6 +73,7 @@ class MainActivity : ComponentActivity() {
         when {
             eventId > 0 -> deepLink.value = ReviewRoute(eventId)
             intent?.hasExtra(EXTRA_OPEN_CLEANUP) == true -> deepLink.value = CleanupRoute
+            intent?.hasExtra(EXTRA_OPEN_OLD_VIDEOS) == true -> deepLink.value = OldVideosRoute
         }
     }
 
@@ -92,6 +95,7 @@ class MainActivity : ComponentActivity() {
                     onOpenEvent = { nav.navigate(ReviewRoute(it)) },
                     onOpenSettings = { nav.navigate(SettingsRoute) },
                     onOpenCleanup = { nav.navigate(CleanupRoute) },
+                    onOpenOldVideos = { nav.navigate(OldVideosRoute) },
                 )
             }
             composable<ReviewRoute> { entry ->
@@ -101,6 +105,7 @@ class MainActivity : ComponentActivity() {
                 SettingsScreen(onBack = { nav.popBackStack() }, onOpenCategories = { nav.navigate(CategoriesRoute) })
             }
             composable<CategoriesRoute> { CategoriesScreen(onBack = { nav.popBackStack() }) }
+            composable<OldVideosRoute> { OldVideosScreen(onBack = { nav.popBackStack() }) }
             composable<CleanupRoute> { CleanupScreen(onBack = { nav.popBackStack() }) }
         }
     }
@@ -108,5 +113,6 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_EVENT_ID = "event_id"
         const val EXTRA_OPEN_CLEANUP = "open_cleanup"
+        const val EXTRA_OPEN_OLD_VIDEOS = "open_old_videos"
     }
 }
