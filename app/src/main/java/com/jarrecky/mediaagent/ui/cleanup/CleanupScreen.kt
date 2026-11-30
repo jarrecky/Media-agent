@@ -22,7 +22,9 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -40,6 +42,7 @@ import com.jarrecky.mediaagent.MediaAgentApp
 import com.jarrecky.mediaagent.data.db.CompressionTaskEntity
 import com.jarrecky.mediaagent.data.db.TaskStatus
 import com.jarrecky.mediaagent.ui.formatBytes
+import com.jarrecky.mediaagent.work.WorkScheduler
 import kotlinx.coroutines.launch
 
 /** Compressed copies are ready: move their originals to the trash to actually free the space. */
@@ -62,6 +65,11 @@ fun CleanupScreen(onBack: () -> Unit) {
         pending = emptyList()
     }
 
+    val power by rememberPowerState()
+    val work by rememberCompressionWork()
+    val settings by c.settings.settings.collectAsState(initial = null)
+    val onlyIdle = settings?.compressOnlyWhenIdle ?: true
+    val queued = tasks.filter { it.status == TaskStatus.QUEUED || it.status == TaskStatus.RUNNING }
     val ready = tasks.filter { it.status == TaskStatus.DONE }
     val savable = ready.sumOf { it.originalBytes - (it.outputBytes ?: it.originalBytes) }
 
@@ -78,6 +86,34 @@ fun CleanupScreen(onBack: () -> Unit) {
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (queued.isNotEmpty()) {
+                item {
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val current = queued.firstOrNull { it.mediaId == work.mediaId }
+                            Text(
+                                when {
+                                    work.running && current != null -> "Compressing ${current.displayName} (${work.percent}%)"
+                                    work.running -> "Compressing videos…"
+                                    else -> waitingReason(power, onlyIdle)
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            if (work.running) {
+                                LinearProgressIndicator(progress = { work.percent / 100f }, modifier = Modifier.fillMaxWidth())
+                            }
+                            val battery = if (power.batteryPercent >= 0) " · battery ${power.batteryPercent}%" else ""
+                            Text(
+                                "${queued.size} videos in the queue · ${if (power.charging) "charging" else "not charging"}$battery",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            if (!work.running && power.charging && !power.batteryLow && onlyIdle) {
+                                OutlinedButton(onClick = { WorkScheduler.compressNow(context) }) { Text("Start now while charging") }
+                            }
+                        }
+                    }
+                }
+            }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (ready.isNotEmpty()) {
@@ -93,30 +129,22 @@ fun CleanupScreen(onBack: () -> Unit) {
                                 launcher.launch(IntentSenderRequest.Builder(request.intentSender).build())
                             },
                         ) { Text("Move ${ready.size} originals to trash") }
-                    } else {
+                    } else if (queued.isEmpty()) {
                         Text("Nothing to clean up right now.")
                     }
                 }
             }
-            items(tasks, key = { it.mediaId }) { TaskRow(it) }
+            items(tasks, key = { it.mediaId }) { TaskRow(it, describeTask(it, power, work, onlyIdle)) }
         }
     }
 }
 
 @Composable
-private fun TaskRow(t: CompressionTaskEntity) {
+private fun TaskRow(t: CompressionTaskEntity, status: String) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
             Text(t.displayName, style = MaterialTheme.typography.bodyLarge)
-            val detail = when (t.status) {
-                TaskStatus.QUEUED -> "Waiting for charger · ${t.level.lowercase()} · ${formatBytes(t.originalBytes)}"
-                TaskStatus.RUNNING -> "Compressing…"
-                TaskStatus.DONE -> "${formatBytes(t.originalBytes)} → ${formatBytes(t.outputBytes ?: 0)}"
-                TaskStatus.ORIGINAL_TRASHED -> "Done · saved ${formatBytes(t.originalBytes - (t.outputBytes ?: 0))}"
-                TaskStatus.SKIPPED -> "Kept original: it was already compact"
-                TaskStatus.FAILED -> "Failed: ${t.error ?: "unknown error"}"
-            }
-            Text(detail, style = MaterialTheme.typography.bodySmall)
+            Text(status, style = MaterialTheme.typography.bodySmall)
         }
     }
 }

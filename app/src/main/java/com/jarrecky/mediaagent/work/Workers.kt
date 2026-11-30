@@ -15,12 +15,16 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import com.jarrecky.mediaagent.MediaAgentApp
 import com.jarrecky.mediaagent.data.db.MediaEntity
 import com.jarrecky.mediaagent.data.db.TaskStatus
 import com.jarrecky.mediaagent.domain.compression.CompressionLevel
 import com.jarrecky.mediaagent.platform.MediaStoreScanner
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import java.io.File
 import java.util.concurrent.TimeUnit
 
@@ -65,7 +69,13 @@ class CompressionWorker(context: Context, params: WorkerParameters) : CoroutineW
             try {
                 val info = c.compressor.probe(source) ?: error("Cannot read video")
                 val level = CompressionLevel.valueOf(task.level)
-                c.compressor.compress(source, out, level, info)
+                setProgress(progressData(task.mediaId, 0))
+                coroutineScope {
+                    val percent = MutableStateFlow(0)
+                    val reporter = launch { percent.collect { setProgress(progressData(task.mediaId, it)) } }
+                    c.compressor.compress(source, out, level, info) { percent.value = it }
+                    reporter.cancel()
+                }
 
                 val newSize = out.length()
                 if (newSize <= 0 || newSize >= task.originalBytes * 0.9) {
@@ -119,14 +129,22 @@ class CompressionWorker(context: Context, params: WorkerParameters) : CoroutineW
 
     private fun now() = System.currentTimeMillis()
 
-    companion object { private const val TAG = "CompressionWorker" }
+    companion object {
+        private const val TAG = "CompressionWorker"
+        /** Progress keys, read by the UI through WorkManager. */
+        const val KEY_MEDIA_ID = "media_id"
+        const val KEY_PERCENT = "percent"
+
+        private fun progressData(mediaId: Long, percent: Int) = workDataOf(KEY_MEDIA_ID to mediaId, KEY_PERCENT to percent)
+    }
 }
 
 object WorkScheduler {
     private const val PERIODIC_SCAN = "periodic-scan"
     private const val SCAN_NOW = "scan-now"
-    private const val COMPRESSION = "compression"
-    private const val PERIODIC_COMPRESSION = "periodic-compression"
+    const val COMPRESSION = "compression"
+    const val COMPRESSION_NOW = "compression-now"
+    const val PERIODIC_COMPRESSION = "periodic-compression"
 
     fun schedulePeriodic(context: Context, compressOnlyWhenIdle: Boolean) {
         val wm = WorkManager.getInstance(context)
@@ -163,6 +181,17 @@ object WorkScheduler {
             ExistingWorkPolicy.KEEP, // a running worker re-reads the queue after every video
             OneTimeWorkRequestBuilder<CompressionWorker>()
                 .setConstraints(compressionConstraints(compressOnlyWhenIdle))
+                .build(),
+        )
+    }
+
+    /** "Start now" from the app: still needs the charger, but not an idle phone. */
+    fun compressNow(context: Context) {
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            COMPRESSION_NOW,
+            ExistingWorkPolicy.KEEP,
+            OneTimeWorkRequestBuilder<CompressionWorker>()
+                .setConstraints(compressionConstraints(onlyWhenIdle = false))
                 .build(),
         )
     }

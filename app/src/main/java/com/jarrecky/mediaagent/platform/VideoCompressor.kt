@@ -3,6 +3,8 @@ package com.jarrecky.mediaagent.platform
 import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
@@ -17,6 +19,7 @@ import androidx.media3.transformer.Effects
 import androidx.media3.transformer.EncoderUtil
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.VideoEncoderSettings
 import com.jarrecky.mediaagent.domain.compression.CompressionLevel
@@ -58,7 +61,13 @@ class VideoCompressor(private val context: Context) {
     }
 
     /** Suspends until done; cancelling the coroutine cancels the export. */
-    suspend fun compress(input: Uri, output: File, level: CompressionLevel, source: SourceInfo): ExportResult {
+    suspend fun compress(
+        input: Uri,
+        output: File,
+        level: CompressionLevel,
+        source: SourceInfo,
+        onProgress: (Int) -> Unit = {},
+    ): ExportResult {
         val target = level.targetFor(source.width, source.height, source.bitrate)
         val effects = buildList<Effect> {
             add(Presentation.createForShortSide(minOf(target.width, target.height)))
@@ -91,8 +100,23 @@ class VideoCompressor(private val context: Context) {
                         }
                     })
                     .build()
-                cont.invokeOnCancellation { context.mainExecutor.execute { transformer.cancel() } }
+                val handler = Handler(Looper.getMainLooper())
+                val holder = ProgressHolder()
+                val poll = object : Runnable {
+                    override fun run() {
+                        if (!cont.isActive) return
+                        if (transformer.getProgress(holder) == Transformer.PROGRESS_STATE_AVAILABLE) onProgress(holder.progress)
+                        handler.postDelayed(this, 1_000)
+                    }
+                }
+                cont.invokeOnCancellation {
+                    context.mainExecutor.execute {
+                        handler.removeCallbacks(poll)
+                        transformer.cancel()
+                    }
+                }
                 transformer.start(edited, output.absolutePath)
+                handler.postDelayed(poll, 1_000)
             }
         }
     }

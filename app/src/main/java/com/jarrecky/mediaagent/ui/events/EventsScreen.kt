@@ -47,6 +47,8 @@ import com.jarrecky.mediaagent.MediaAgentApp
 import com.jarrecky.mediaagent.data.db.EventEntity
 import com.jarrecky.mediaagent.data.db.EventStatus
 import com.jarrecky.mediaagent.data.db.TaskStatus
+import com.jarrecky.mediaagent.ui.cleanup.rememberCompressionWork
+import com.jarrecky.mediaagent.ui.cleanup.rememberPowerState
 import com.jarrecky.mediaagent.ui.formatBytes
 import com.jarrecky.mediaagent.ui.formatDateRange
 import com.jarrecky.mediaagent.work.WorkScheduler
@@ -102,6 +104,7 @@ fun EventsScreen(onOpenEvent: (Long) -> Unit, onOpenSettings: () -> Unit, onOpen
                     backlogCursor = scan?.backlogCursorMs,
                     backlogDone = scan?.backlogDone == true,
                     queuedVideos = queuedCount,
+                    onOpenCleanup = onOpenCleanup,
                 )
             }
             item {
@@ -128,7 +131,7 @@ fun EventsScreen(onOpenEvent: (Long) -> Unit, onOpenSettings: () -> Unit, onOpen
 }
 
 @Composable
-private fun StatusLine(home: String?, backlogCursor: Long?, backlogDone: Boolean, queuedVideos: Int) {
+private fun StatusLine(home: String?, backlogCursor: Long?, backlogDone: Boolean, queuedVideos: Int, onOpenCleanup: () -> Unit) {
     val month = DateTimeFormatter.ofPattern("MMM yyyy")
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -145,7 +148,20 @@ private fun StatusLine(home: String?, backlogCursor: Long?, backlogDone: Boolean
         }
         Text(backlog, style = MaterialTheme.typography.bodySmall)
         if (queuedVideos > 0) {
-            AssistChip(onClick = {}, label = { Text("$queuedVideos videos will be compressed while charging") })
+            val power by rememberPowerState()
+            val work by rememberCompressionWork()
+            AssistChip(
+                onClick = onOpenCleanup,
+                label = {
+                    Text(
+                        when {
+                            work.running -> "Compressing videos (${work.percent}%) · $queuedVideos left"
+                            power.charging -> "$queuedVideos videos queued · charging"
+                            else -> "$queuedVideos videos will be compressed while charging"
+                        },
+                    )
+                },
+            )
         }
     }
 }
