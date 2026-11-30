@@ -60,25 +60,6 @@ GROUPS = {
         "BLURRY": ["a blurry photo", "an out of focus photo", "a photo with motion blur"],
         "SHARP": ["a sharp photo", "a photo in focus", "a high quality photo"],
     },
-    # What a video shows (frames are averaged). Drives the suggested compression level.
-    "video": {
-        "LESSON": [
-            "a dance class in a studio with students learning steps",
-            "a teacher showing dance moves to a group of students",
-            "a workshop or a lesson where people are learning",
-        ],
-        "PERFORMANCE": [
-            "a dance performance on a stage",
-            "a couple performing a dance show in front of an audience",
-            "a concert or a show on a stage",
-        ],
-        "SOCIAL": ["people dancing at a party", "a crowded dance floor at a social dance"],
-        "OTHER": [
-            "a video of a city street or travel scenery",
-            "a video of friends talking or eating",
-            "a video of a landscape or nature",
-        ],
-    },
 }
 
 

@@ -77,6 +77,15 @@ object Vectors {
         return normalized(out)
     }
 
+    /** Stores a float vector compactly (little-endian float32) in the database. */
+    fun toBytes(v: FloatArray): ByteArray =
+        ByteBuffer.allocate(v.size * 4).order(ByteOrder.LITTLE_ENDIAN).apply { v.forEach { putFloat(it) } }.array()
+
+    fun fromBytes(b: ByteArray): FloatArray {
+        val buf = ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN)
+        return FloatArray(b.size / 4) { buf.getFloat() }
+    }
+
     /** Cosine similarity of two quantized (int8) embeddings, as produced by MediaPipe. */
     fun cosine(a: ByteArray, b: ByteArray): Float {
         var dot = 0L; var na = 0L; var nb = 0L

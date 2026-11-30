@@ -3,20 +3,30 @@ package com.jarrecky.mediaagent.data.db
 import android.content.Context
 import androidx.room.AutoMigration
 import androidx.room.Database
+import androidx.room.DeleteColumn
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.AutoMigrationSpec
 import androidx.room.withTransaction
 
 @Database(
-    entities = [MediaEntity::class, EventEntity::class, CompressionTaskEntity::class],
-    version = 2,
+    entities = [MediaEntity::class, EventEntity::class, CompressionTaskEntity::class, VideoChoiceEntity::class],
+    version = 3,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    autoMigrations = [
+        AutoMigration(from = 1, to = 2),
+        AutoMigration(from = 2, to = 3, spec = AppDatabase.DropVideoKind::class),
+    ],
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun media(): MediaDao
     abstract fun events(): EventDao
     abstract fun compression(): CompressionDao
+    abstract fun videoChoices(): VideoChoiceDao
+
+    /** v3 replaced the built-in video labels with learning from the user's own choices. */
+    @DeleteColumn(tableName = "media", columnName = "videoKind")
+    class DropVideoKind : AutoMigrationSpec
 
     /** Inserts the event and assigns its media in one transaction. */
     suspend fun createEvent(event: EventEntity, mediaIds: List<Long>): Long = withTransaction {

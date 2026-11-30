@@ -145,14 +145,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                 }
             }
             if (st.aiEnabled) ModelsStatus()
-            VideoActionSetting(
-                title = "Videos that look like a class recap",
-                current = st.lessonVideoAction,
-            ) { v -> update { it.copy(lessonVideoAction = v) } }
-            VideoActionSetting(
-                title = "Videos that look like a performance",
-                current = st.performanceVideoAction,
-            ) { v -> update { it.copy(performanceVideoAction = v) } }
+            LearnedVideos()
             SwitchSetting(
                 "Leave screenshots and documents out of albums",
                 st.leaveOutScreenshots,
@@ -273,6 +266,29 @@ private fun SliderSetting(
     }
 }
 
+/** How many video choices the app has learned from, and a way to forget them. */
+@Composable
+private fun LearnedVideos() {
+    val context = LocalContext.current
+    val c = remember { MediaAgentApp.container(context) }
+    val scope = rememberCoroutineScope()
+    val count by c.db.videoChoices().observeCount().collectAsState(initial = 0)
+    Column {
+        Text("Video compression levels", style = MaterialTheme.typography.bodyLarge)
+        Text(
+            if (count == 0) {
+                "Learns from the levels you apply. Once you've handled a few videos, similar new ones get " +
+                    "the level you usually pick; until then your default is used."
+            } else {
+                "Learned from $count ${if (count == 1) "video" else "videos"}. New videos that look like ones " +
+                    "you've handled get the level you chose for those."
+            },
+            style = MaterialTheme.typography.bodySmall,
+        )
+        if (count > 0) TextButton(onClick = { scope.launch { c.db.videoChoices().deleteAll() } }) { Text("Forget learned choices") }
+    }
+}
+
 @Composable
 private fun ModelsStatus() {
     val context = LocalContext.current
@@ -329,8 +345,8 @@ private fun VideoActionSetting(title: String, current: VideoAction, showHelp: Bo
         }
         if (showHelp) {
             Text(
-                "Used when smart detection can't tell what a video shows. Light keeps full HD for showcases; " +
-                    "Medium (720p) is usually plenty for class recaps; High (480p) saves the most.",
+                "Used until the app has learned your habits, and for videos unlike any you've handled. " +
+                    "Light keeps full HD; Medium (720p); High (480p) saves the most.",
                 style = MaterialTheme.typography.bodySmall,
             )
         }

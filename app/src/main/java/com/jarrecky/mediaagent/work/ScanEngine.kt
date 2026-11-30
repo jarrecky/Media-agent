@@ -13,6 +13,7 @@ import com.jarrecky.mediaagent.domain.EventDetector
 import com.jarrecky.mediaagent.domain.HomeDetector
 import com.jarrecky.mediaagent.domain.LatLon
 import com.jarrecky.mediaagent.domain.MediaPoint
+import com.jarrecky.mediaagent.domain.ai.Vectors
 import com.jarrecky.mediaagent.domain.analysis.PhotoFeatures
 import com.jarrecky.mediaagent.domain.analysis.SuggestionEngine
 import com.jarrecky.mediaagent.platform.MediaStoreScanner
@@ -178,9 +179,9 @@ class ScanEngine(
         if (m.isVideo) {
             if (ai == null) return
             val frames = analyzer.videoFrames(uri, m.durationMs)
-            val kind = ai.classifyVideo(frames)
+            val fingerprint = ai.videoFingerprint(frames)
             frames.forEach { it.recycle() }
-            db.media().setAi(m.id, null, null, null, null, kind, complete = ai.complete)
+            db.media().setAi(m.id, null, null, null, null, fingerprint?.let(Vectors::toBytes), complete = ai.complete)
             return
         }
         val bitmap = analyzer.loadThumbnail(uri) ?: return

@@ -26,7 +26,7 @@ class ZeroShotTest {
 
     @Test
     fun `label file has all groups`() {
-        assertEquals(setOf("content", "quality", "video"), labels.groups.keys)
+        assertEquals(setOf("content", "quality"), labels.groups.keys)
         assertTrue(labels.groups.values.flatten().all { it.embedding.size == 768 })
     }
 
@@ -45,7 +45,7 @@ class ZeroShotTest {
 
     @Test
     fun `probabilities in a group sum to one`() {
-        assertEquals(1f, labels.classify("video", images.getValue("car.jpg")).values.sum(), 1e-4f)
+        assertEquals(1f, labels.classify("content", images.getValue("car.jpg")).values.sum(), 1e-4f)
     }
 
     @Test

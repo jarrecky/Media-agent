@@ -33,7 +33,7 @@ interface MediaDao {
 
     @Query(
         "UPDATE media SET embedding = :embedding, contentKind = :contentKind, aiBlurry = :aiBlurry, " +
-            "eyesClosed = :eyesClosed, videoKind = :videoKind, aiAnalyzed = :complete WHERE id = :id",
+            "eyesClosed = :eyesClosed, videoEmbedding = :videoEmbedding, aiAnalyzed = :complete WHERE id = :id",
     )
     suspend fun setAi(
         id: Long,
@@ -41,7 +41,7 @@ interface MediaDao {
         contentKind: String?,
         aiBlurry: Float?,
         eyesClosed: Boolean?,
-        videoKind: String?,
+        videoEmbedding: ByteArray?,
         complete: Boolean,
     )
 
@@ -108,4 +108,19 @@ interface CompressionDao {
 
     @Query("UPDATE compression_tasks SET status = 'ORIGINAL_TRASHED' WHERE mediaId IN (:ids)")
     suspend fun markOriginalsTrashed(ids: List<Long>)
+}
+
+@Dao
+interface VideoChoiceDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(choices: List<VideoChoiceEntity>)
+
+    @Query("SELECT * FROM video_choices")
+    suspend fun all(): List<VideoChoiceEntity>
+
+    @Query("SELECT COUNT(*) FROM video_choices")
+    fun observeCount(): Flow<Int>
+
+    @Query("DELETE FROM video_choices")
+    suspend fun deleteAll()
 }

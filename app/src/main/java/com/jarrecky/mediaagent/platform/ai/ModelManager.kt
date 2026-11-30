@@ -50,7 +50,7 @@ enum class AiModel(
         sha256 = "5f2b401c1a4fc095702a5d45348e17ad46c4f87064085365b43c6e8eaa5c0070",
         sizeBytes = 94_553_333,
         title = "Content (Google SigLIP 2)",
-        purpose = "Recognises screenshots, receipts, blur, and class recaps vs. performances in videos.",
+        purpose = "Recognises screenshots, receipts and blur, and learns which compression level you pick for which kind of video.",
     ),
 }
 

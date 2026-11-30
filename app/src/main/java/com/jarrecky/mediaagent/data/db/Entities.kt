@@ -39,8 +39,17 @@ data class MediaEntity(
     val aiBlurry: Float? = null,
     /** Face Landmarker: someone clearly visible has both eyes closed. Null when no faces were found. */
     val eyesClosed: Boolean? = null,
-    /** SigLIP video label: LESSON, PERFORMANCE, SOCIAL, OTHER. */
-    val videoKind: String? = null,
+    /** SigLIP "fingerprint" of a video (mean of a few frames, 768 float32), to learn from past choices. */
+    val videoEmbedding: ByteArray? = null,
+)
+
+/** A compression level the user applied to a video: the examples the app learns from. */
+@Entity(tableName = "video_choices")
+data class VideoChoiceEntity(
+    @PrimaryKey val mediaId: Long,
+    val embedding: ByteArray,
+    val action: String,
+    val decidedAt: Long,
 )
 
 enum class Suggestion { BLURRY, DUPLICATE, EYES_CLOSED }

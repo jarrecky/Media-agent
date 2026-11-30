@@ -86,17 +86,27 @@ checked against a pinned SHA-256 hash. Everything runs on the phone.
 |---|---|---|
 | MediaPipe Image Embedder (MobileNet-V3, 4 MB) | MediaPipe Tasks | Near-duplicates the pixel hash misses (camera moved a little) |
 | MediaPipe Face Landmarker (4 MB) | MediaPipe Tasks | Closed eyes. Only suggested for removal when a similar shot of the same moment has open eyes |
-| SigLIP 2 base, image encoder, int8 (95 MB) | ONNX Runtime | Screenshots and documents start out left out of albums; second opinion on blur; videos labelled *class recap* / *performance* to pre-pick the compression level (Settings) |
+| SigLIP 2 base, image encoder, int8 (95 MB) | ONNX Runtime | Screenshots and documents start out left out of albums; second opinion on blur; a fingerprint of each video for learning compression levels (below) |
 
 SigLIP is used zero-shot: `tools/siglip_labels/generate_labels.py` precomputes the text side
 of each label and ships it as `app/src/main/assets/ai/siglip2_labels.json`, so the phone needs
 neither the text encoder nor a tokenizer. To change or add labels, edit the prompts there and
-re-run the script. The video labels have not yet been checked on real class/performance
-footage; they only pre-select an option the user can change.
+re-run the script.
 
 Without the models (still downloading, or turned off in Settings), the app falls back to the
 classic blur score and perceptual hash. Events waiting for review are re-analysed once the
 models arrive.
+
+### Learning video compression levels
+
+There are no built-in video categories. When you apply an event, each video's SigLIP
+fingerprint (the average of 3 frames) is stored with the level you chose. For a new video the
+app looks at your past videos whose fingerprints are similar (cosine ≥ 0.78; the same kind of
+scene scores about 0.8–0.95, unrelated pictures 0.55–0.73). If at least 2 are similar and
+at least 60% of the similarity-weighted vote agrees, it pre-selects that level and says so
+("you chose High for 4 similar videos"). Otherwise your default level is used. It never
+proposes deleting a video. Settings shows how many choices it has learned from and can
+forget them.
 
 ### Places not suggested
 

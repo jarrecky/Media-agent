@@ -71,6 +71,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import coil3.compose.AsyncImage
 import com.jarrecky.mediaagent.data.db.MediaEntity
 import com.jarrecky.mediaagent.data.db.Suggestion
+import com.jarrecky.mediaagent.domain.ai.VideoActionLearner
 import com.jarrecky.mediaagent.domain.compression.VideoAction
 import com.jarrecky.mediaagent.ui.formatBytes
 import com.jarrecky.mediaagent.ui.formatDateRange
@@ -171,7 +172,7 @@ fun ReviewScreen(eventId: Long, onBack: () -> Unit) {
                 item(span = full) { SectionHeader("Videos", "${state.videos.size} videos · ${formatBytes(state.videos.sumOf { it.sizeBytes })}") }
                 item(span = full) { AllVideosChips(onPick = vm::setAllVideos) }
                 items(state.videos, key = { it.id }, span = { GridItemSpan(maxLineSpan) }) { v ->
-                    VideoRow(v, state.videoActions[v.id] ?: VideoAction.KEEP_ORIGINAL) { vm.setVideoAction(v.id, it) }
+                    VideoRow(v, state.videoActions[v.id] ?: VideoAction.KEEP_ORIGINAL, state.learned[v.id]) { vm.setVideoAction(v.id, it) }
                 }
             }
         }
@@ -373,7 +374,7 @@ private fun AllVideosChips(onPick: (VideoAction) -> Unit) {
 }
 
 @Composable
-private fun VideoRow(v: MediaEntity, action: VideoAction, onChange: (VideoAction) -> Unit) {
+private fun VideoRow(v: MediaEntity, action: VideoAction, learned: VideoActionLearner.Suggestion?, onChange: (VideoAction) -> Unit) {
     Card(Modifier.fillMaxWidth()) {
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             AsyncImage(
@@ -382,12 +383,13 @@ private fun VideoRow(v: MediaEntity, action: VideoAction, onChange: (VideoAction
             )
             Column(Modifier.weight(1f)) {
                 Text("${formatDuration(v.durationMs)} · ${formatBytes(v.sizeBytes)}", style = MaterialTheme.typography.bodyMedium)
-                when (v.videoKind) {
-                    "LESSON" -> "Looks like a class recap"
-                    "PERFORMANCE" -> "Looks like a performance"
-                    "SOCIAL" -> "Looks like social dancing"
-                    else -> null
-                }?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary) }
+                learned?.takeIf { it.action == action }?.let {
+                    Text(
+                        "Suggested: you chose ${it.action.shortLabel()} for ${it.basedOn} similar ${if (it.basedOn == 1) "video" else "videos"}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
                 val estimate = action.level?.let { lvl ->
                     val bitrate = if (v.durationMs > 0) (v.sizeBytes * 8_000 / v.durationMs).toInt() else null
                     lvl.estimateBytes(v.durationMs, v.width, v.height, bitrate).coerceAtMost(v.sizeBytes)

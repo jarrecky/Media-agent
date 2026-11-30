@@ -86,11 +86,13 @@ class AiAnalyzer(private val context: Context, models: ModelManager) : Closeable
         return AiPhotoResult(embedding, content, blurry, eyesClosed)
     }
 
-    /** LESSON, PERFORMANCE, SOCIAL or OTHER, from a few frames spread over the video. */
-    fun classifyVideo(frames: List<Bitmap>): String? {
+    /**
+     * The video's SigLIP fingerprint: the average of a few frames spread over it. No labels are
+     * attached; the app compares it with videos the user already chose a level for.
+     */
+    fun videoFingerprint(frames: List<Bitmap>): FloatArray? {
         val vectors = frames.mapNotNull(::siglipEmbedding)
-        if (vectors.isEmpty()) return null
-        return labels?.top("video", Vectors.mean(vectors), minProbability = 0.55f) ?: "OTHER"
+        return if (vectors.isEmpty()) null else Vectors.mean(vectors)
     }
 
     override fun close() {

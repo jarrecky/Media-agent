@@ -12,6 +12,9 @@ import com.jarrecky.mediaagent.data.db.EventStatus
 import com.jarrecky.mediaagent.data.db.MediaEntity
 import com.jarrecky.mediaagent.data.db.Suggestion
 import com.jarrecky.mediaagent.data.db.TaskStatus
+import com.jarrecky.mediaagent.data.db.VideoChoiceEntity
+import com.jarrecky.mediaagent.domain.ai.VideoActionLearner
+import com.jarrecky.mediaagent.domain.ai.Vectors
 import com.jarrecky.mediaagent.data.settings.IgnoredPlaces
 import com.jarrecky.mediaagent.domain.LatLon
 import com.jarrecky.mediaagent.domain.compression.VideoAction
@@ -40,6 +43,8 @@ data class ReviewState(
     val albumBase: String = "Pictures",
     /** Items the user chose to leave out of the album; they stay where they are. */
     val excludeFromAlbum: Set<Long> = emptySet(),
+    /** Levels pre-selected from the user's past choices for similar videos. */
+    val learned: Map<Long, VideoActionLearner.Suggestion> = emptyMap(),
     /** Smart detection is on but its models are still downloading. */
     val aiPending: Boolean = false,
     val applying: Boolean = false,
@@ -87,6 +92,12 @@ class ReviewViewModel(app: Application, private val eventId: Long) : AndroidView
                     (it.suggestion == Suggestion.DUPLICATE && s.defaultRemoveDuplicates)
             }.map { it.id }.toSet()
             val videos = allMedia.filter { it.isVideo }
+            val examples = c.db.videoChoices().all().mapNotNull { e ->
+                runCatching { VideoActionLearner.Example(Vectors.fromBytes(e.embedding), VideoAction.valueOf(e.action)) }.getOrNull()
+            }
+            val learned = videos.mapNotNull { v ->
+                v.videoEmbedding?.let { emb -> VideoActionLearner.suggest(Vectors.fromBytes(emb), examples)?.let { v.id to it } }
+            }.toMap()
             val leaveOut = if (s.leaveOutScreenshots) allMedia.filter { it.contentKind in NOT_FOR_ALBUM }.map { it.id }.toSet() else emptySet()
             val name = event?.let { sanitizeFolderName("${it.placeName ?: "Trip"} ${formatDateRange(it.startAt, it.endAt)}") } ?: ""
             _state.value = ReviewState(
@@ -96,13 +107,8 @@ class ReviewViewModel(app: Application, private val eventId: Long) : AndroidView
                 suggested = suggested,
                 removeIds = remove,
                 videos = videos,
-                videoActions = videos.associate {
-                    it.id to when (it.videoKind) {
-                        "LESSON" -> s.lessonVideoAction
-                        "PERFORMANCE" -> s.performanceVideoAction
-                        else -> s.defaultVideoAction
-                    }
-                },
+                videoActions = videos.associate { it.id to (learned[it.id]?.action ?: s.defaultVideoAction) },
+                learned = learned,
                 excludeFromAlbum = leaveOut,
                 aiPending = s.aiEnabled && !c.models.allReady(),
                 createAlbum = s.defaultCreateAlbum,
@@ -217,6 +223,12 @@ class ReviewViewModel(app: Application, private val eventId: Long) : AndroidView
                     level = level.name, status = TaskStatus.QUEUED, originalBytes = v.sizeBytes, updatedAt = now,
                 )
             }
+            // Learn from what the user actually applied, whether it was suggested or changed.
+            c.db.videoChoices().upsert(
+                allMedia.filter { it.isVideo && it.videoEmbedding != null }.mapNotNull { v ->
+                    st.videoActions[v.id]?.let { VideoChoiceEntity(v.id, v.videoEmbedding!!, it.name, now) }
+                },
+            )
             if (tasks.isNotEmpty()) {
                 c.db.compression().upsert(tasks)
                 WorkScheduler.queueCompression(getApplication(), c.settings.current().compressOnlyWhenIdle)
