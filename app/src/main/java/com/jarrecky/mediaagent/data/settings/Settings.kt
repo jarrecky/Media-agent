@@ -43,6 +43,10 @@ data class UserSettings(
     val leaveOutScreenshots: Boolean = true,
     /** Places the user asked never to suggest as events/albums. */
     val ignoredPlaces: List<IgnoredPlace> = emptyList(),
+    /** Automatically compress videos older than [ageRuleMonths] that match none of the user's categories. */
+    val ageRuleEnabled: Boolean = false,
+    val ageRuleMonths: Int = 15,
+    val ageRuleAction: VideoAction = VideoAction.COMPRESS_MEDIUM,
 )
 
 @Serializable
@@ -84,6 +88,9 @@ class SettingsRepository(private val context: Context) {
         val aiEnabled = booleanPreferencesKey("ai_enabled")
         val leaveOutScreenshots = booleanPreferencesKey("leave_out_screenshots")
         val ignoredPlaces = stringPreferencesKey("ignored_places")
+        val ageRuleEnabled = booleanPreferencesKey("age_rule_enabled")
+        val ageRuleMonths = intPreferencesKey("age_rule_months")
+        val ageRuleAction = stringPreferencesKey("age_rule_action")
 
         val forwardAdded = longPreferencesKey("scan_forward_added")
         val backlogCursor = longPreferencesKey("scan_backlog_cursor")
@@ -131,6 +138,9 @@ class SettingsRepository(private val context: Context) {
             p[K.aiEnabled] = s.aiEnabled
             p[K.leaveOutScreenshots] = s.leaveOutScreenshots
             p[K.ignoredPlaces] = json.encodeToString(ListSerializer(IgnoredPlace.serializer()), s.ignoredPlaces)
+            p[K.ageRuleEnabled] = s.ageRuleEnabled
+            p[K.ageRuleMonths] = s.ageRuleMonths
+            p[K.ageRuleAction] = s.ageRuleAction.name
         }
     }
 
@@ -180,6 +190,9 @@ class SettingsRepository(private val context: Context) {
             ignoredPlaces = p[K.ignoredPlaces]?.let {
                 runCatching { json.decodeFromString(ListSerializer(IgnoredPlace.serializer()), it) }.getOrNull()
             } ?: emptyList(),
+            ageRuleEnabled = p[K.ageRuleEnabled] ?: false,
+            ageRuleMonths = p[K.ageRuleMonths] ?: 15,
+            ageRuleAction = p[K.ageRuleAction]?.let { runCatching { VideoAction.valueOf(it) }.getOrNull() } ?: VideoAction.COMPRESS_MEDIUM,
         )
     }
 

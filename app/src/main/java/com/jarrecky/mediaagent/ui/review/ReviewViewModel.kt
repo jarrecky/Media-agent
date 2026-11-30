@@ -15,6 +15,9 @@ import com.jarrecky.mediaagent.data.db.TaskStatus
 import com.jarrecky.mediaagent.data.db.VideoChoiceEntity
 import com.jarrecky.mediaagent.domain.ai.VideoActionLearner
 import com.jarrecky.mediaagent.domain.ai.VideoCategoryMatcher
+import com.jarrecky.mediaagent.data.db.loadForMatching
+import com.jarrecky.mediaagent.domain.compression.AgeRule
+import java.time.ZoneId
 import com.jarrecky.mediaagent.domain.ai.Vectors
 import com.jarrecky.mediaagent.data.settings.IgnoredPlaces
 import com.jarrecky.mediaagent.domain.LatLon
@@ -46,6 +49,9 @@ data class ReviewState(
     val excludeFromAlbum: Set<Long> = emptySet(),
     /** Videos that match one of the user's categories (category name). */
     val categoryMatch: Map<Long, VideoCategoryMatcher.Match> = emptyMap(),
+    /** Videos the old-videos rule applies to. */
+    val oldByRule: Set<Long> = emptySet(),
+    val ageRuleMonths: Int = 0,
     /** Levels pre-selected from the user's past choices for similar videos. */
     val learned: Map<Long, VideoActionLearner.Suggestion> = emptyMap(),
     /** Smart detection is on but its models are still downloading. */
@@ -98,13 +104,10 @@ class ReviewViewModel(app: Application, private val eventId: Long) : AndroidView
             val examples = c.db.videoChoices().all().mapNotNull { e ->
                 runCatching { VideoActionLearner.Example(Vectors.fromBytes(e.embedding), VideoAction.valueOf(e.action)) }.getOrNull()
             }
-            val allExamples = c.db.categories().allExamples().groupBy { it.categoryId }
-            val categories = c.db.categories().all().map { cat ->
-                VideoCategoryMatcher.Category(
-                    cat.id, cat.name, VideoAction.valueOf(cat.action),
-                    allExamples[cat.id].orEmpty().map { Vectors.fromBytes(it.embedding) },
-                )
-            }
+            val categories = c.db.categories().loadForMatching()
+            val now = System.currentTimeMillis()
+            val ageRule = if (s.ageRuleEnabled) AgeRule(s.ageRuleMonths, s.ageRuleAction) else null
+            val old = videos.filter { v -> ageRule != null && v.takenAt < ageRule.cutoff(now, ZoneId.systemDefault()) }.map { it.id }.toSet()
             val matches = videos.mapNotNull { v ->
                 v.videoEmbedding?.let { emb -> VideoCategoryMatcher.match(Vectors.fromBytes(emb), categories)?.let { v.id to it } }
             }.toMap()
@@ -120,10 +123,18 @@ class ReviewViewModel(app: Application, private val eventId: Long) : AndroidView
                 suggested = suggested,
                 removeIds = remove,
                 videos = videos,
-                // The user's own categories first, then what was learned from past choices, then the default.
+                // The user's own categories first, then the old-videos rule, then what was learned
+                // from past choices, then the default.
                 videoActions = videos.associate {
-                    it.id to (matches[it.id]?.category?.action ?: learned[it.id]?.action ?: s.defaultVideoAction)
+                    it.id to (
+                        matches[it.id]?.category?.action
+                            ?: ageRule?.action?.takeIf { _ -> it.id in old }
+                            ?: learned[it.id]?.action
+                            ?: s.defaultVideoAction
+                        )
                 },
+                oldByRule = if (ageRule != null) old else emptySet(),
+                ageRuleMonths = s.ageRuleMonths,
                 categoryMatch = matches,
                 learned = learned,
                 excludeFromAlbum = leaveOut,

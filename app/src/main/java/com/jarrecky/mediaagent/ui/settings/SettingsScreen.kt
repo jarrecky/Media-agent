@@ -176,6 +176,48 @@ fun SettingsScreen(onBack: () -> Unit, onOpenCategories: () -> Unit) {
 
             if (BuildConfig.DEBUG) DeveloperTools()
 
+            Section("Old videos")
+            SwitchSetting(
+                "Compress old videos automatically",
+                st.ageRuleEnabled,
+                help = "Every video taken more than ${st.ageRuleMonths} months ago, also outside events, that matches none " +
+                    "of your video categories (those get the category's level). Videos in events you review are pre-set " +
+                    "instead. Originals go to the trash only after you confirm.",
+            ) { v ->
+                scope.launch {
+                    c.settings.update { it.copy(ageRuleEnabled = v) }
+                    c.db.media().resetRuleChecked()
+                    if (v) WorkScheduler.scanNow(context)
+                }
+            }
+            if (st.ageRuleEnabled) {
+                SliderSetting(
+                    title = "Older than",
+                    value = st.ageRuleMonths.toFloat(), range = 3f..60f, steps = 56,
+                    display = { "${it.toInt()} months" },
+                ) { v ->
+                    scope.launch {
+                        c.settings.update { it.copy(ageRuleMonths = v.toInt()) }
+                        c.db.media().resetRuleChecked()
+                    }
+                }
+                VideoActionSetting(
+                    title = "Compress them to",
+                    current = st.ageRuleAction,
+                    options = listOf(VideoAction.COMPRESS_LIGHT, VideoAction.COMPRESS_MEDIUM, VideoAction.COMPRESS_HIGH),
+                ) { v ->
+                    scope.launch {
+                        c.settings.update { it.copy(ageRuleAction = v) }
+                        c.db.media().resetRuleChecked()
+                    }
+                }
+                Text(
+                    "Older parts of your library are scanned gradually (one month per day by default), so very old " +
+                        "videos are picked up over time.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+
             Section("Compression")
             SwitchSetting(
                 "Only when the phone is idle",
@@ -396,14 +438,20 @@ private fun ModelsStatus() {
 }
 
 @Composable
-private fun VideoActionSetting(title: String, current: VideoAction, showHelp: Boolean = false, onChange: (VideoAction) -> Unit) {
+private fun VideoActionSetting(
+    title: String,
+    current: VideoAction,
+    showHelp: Boolean = false,
+    options: List<VideoAction> = VideoAction.entries,
+    onChange: (VideoAction) -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
     Column {
         Text(title, style = MaterialTheme.typography.bodyLarge)
         Box {
             OutlinedButton(onClick = { open = true }) { Text(current.label()) }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                VideoAction.entries.forEach { a -> DropdownMenuItem(text = { Text(a.label()) }, onClick = { open = false; onChange(a) }) }
+                options.forEach { a -> DropdownMenuItem(text = { Text(a.label()) }, onClick = { open = false; onChange(a) }) }
             }
         }
         if (showHelp) {

@@ -3,6 +3,12 @@ package com.jarrecky.mediaagent.work
 import android.net.Uri
 import android.util.Log
 import com.jarrecky.mediaagent.data.db.AppDatabase
+import com.jarrecky.mediaagent.data.db.CompressionTaskEntity
+import com.jarrecky.mediaagent.data.db.TaskStatus
+import com.jarrecky.mediaagent.data.db.loadForMatching
+import com.jarrecky.mediaagent.domain.ai.VideoCategoryMatcher
+import com.jarrecky.mediaagent.domain.compression.AgeRule
+import com.jarrecky.mediaagent.platform.ai.AiModel
 import com.jarrecky.mediaagent.data.db.EventEntity
 import com.jarrecky.mediaagent.data.db.EventStatus
 import com.jarrecky.mediaagent.data.db.MediaEntity
@@ -45,6 +51,8 @@ class ScanEngine(
     private val notifier: Notifier,
     private val models: ModelManager,
     private val aiFactory: () -> AiAnalyzer,
+    /** Starts the compression worker after new videos were queued. */
+    private val queueCompression: suspend () -> Unit,
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
 ) {
 
@@ -91,7 +99,9 @@ class ScanEngine(
         scanBacklogSlice(now)
         report(ScanProgress(ScanPhase.EVENTS))
         detectEvents(now)
-        val finished = analyzePending(deadline)
+        val analysed = analyzePending(deadline)
+        val oldVideosDone = analysed && applyAgeRule(now, deadline)
+        val finished = analysed && oldVideosDone
         report(ScanProgress(ScanPhase.FINISHING))
         notifyPending(now)
         return finished
@@ -257,6 +267,63 @@ class ScanEngine(
         }
     }
 
+    /**
+     * "Compress videos older than N months": queues every old video in the library that isn't part
+     * of an event the user reviews, at its category's level or else the rule's level. The originals
+     * stay until the user confirms on the compressed videos screen.
+     */
+    private suspend fun applyAgeRule(now: Long, deadline: Long): Boolean {
+        val s = settings.current()
+        if (!s.ageRuleEnabled) return true
+        val rule = AgeRule(s.ageRuleMonths, s.ageRuleAction)
+        val categories = db.categories().loadForMatching()
+        val canFingerprint = s.aiEnabled && models.isReady(AiModel.SIGLIP_VISION)
+        // With categories defined, a video can only be decided once it can be compared with them.
+        if (categories.isNotEmpty() && !canFingerprint) return true
+
+        val candidates = db.media().ageRuleCandidates(rule.cutoff(now, zone()))
+        if (candidates.isEmpty()) return true
+        val ai = if (categories.isNotEmpty()) aiFactory() else null
+        var queued = 0
+        try {
+            report(ScanProgress(ScanPhase.OLD_VIDEOS, 0, candidates.size))
+            candidates.forEachIndexed { i, m ->
+                if (System.currentTimeMillis() > deadline) return false
+                val fingerprint: FloatArray? = if (ai == null) null else videoFingerprint(m, ai)
+                val categoryAction = fingerprint?.let { VideoCategoryMatcher.match(it, categories)?.category?.action }
+                val level = rule.decide(m.takenAt, now, zone(), categoryAction)?.level
+                if (level != null) {
+                    db.compression().upsert(
+                        listOf(
+                            CompressionTaskEntity(
+                                mediaId = m.id, eventId = m.eventId ?: CompressionTaskEntity.NO_EVENT, sourceUri = m.uri,
+                                displayName = m.displayName, level = level.name, status = TaskStatus.QUEUED,
+                                originalBytes = m.sizeBytes, updatedAt = now,
+                            ),
+                        ),
+                    )
+                    queued++
+                }
+                db.media().markRuleChecked(m.id)
+                report(ScanProgress(ScanPhase.OLD_VIDEOS, i + 1, candidates.size))
+            }
+        } finally {
+            ai?.close()
+            if (queued > 0) queueCompression()
+        }
+        return true
+    }
+
+    /** The stored fingerprint, or a freshly computed one (then stored for next time). */
+    private suspend fun videoFingerprint(m: MediaEntity, ai: AiAnalyzer): FloatArray? {
+        m.videoEmbedding?.let { return Vectors.fromBytes(it) }
+        val frames = analyzer.videoFrames(Uri.parse(m.uri), m.durationMs)
+        val fingerprint = ai.videoFingerprint(frames)
+        frames.forEach { it.recycle() }
+        fingerprint?.let { db.media().setVideoEmbedding(m.id, Vectors.toBytes(it)) }
+        return fingerprint
+    }
+
     private suspend fun applySuggestions(eventId: Long) {
         val photos = db.media().forEvent(eventId).filter { !it.isVideo && !it.generated && it.sharpness != null }
         val issues = SuggestionEngine.suggest(
@@ -299,7 +366,7 @@ class ScanEngine(
     }
 }
 
-enum class ScanPhase { HOME, NEW_MEDIA, OLDER_MEDIA, EVENTS, ANALYZING, FINISHING }
+enum class ScanPhase { HOME, NEW_MEDIA, OLDER_MEDIA, EVENTS, ANALYZING, OLD_VIDEOS, FINISHING }
 
 /** [total] is 0 when the amount of work isn't known in advance. */
 data class ScanProgress(val phase: ScanPhase, val done: Int = 0, val total: Int = 0)

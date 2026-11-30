@@ -145,7 +145,7 @@ class CompressionWorker(context: Context, params: WorkerParameters) : CoroutineW
                     continue
                 }
                 val path = c.actions.relativePathOf(source) ?: "Movies/"
-                val original = c.db.media().forEvent(task.eventId).firstOrNull { it.id == task.mediaId }
+                val original = c.db.media().get(task.mediaId)
                 val name = task.displayName.substringBeforeLast('.') + MediaStoreScanner.COMPRESSED_SUFFIX + ".mp4"
                 val newUri = c.actions.insertVideo(out, name, path, original?.takenAt ?: now())
                     ?: error("Could not save compressed video")
@@ -155,7 +155,7 @@ class CompressionWorker(context: Context, params: WorkerParameters) : CoroutineW
                         id = newUri.lastPathSegment!!.toLong(), uri = newUri.toString(), displayName = name,
                         mimeType = "video/mp4", isVideo = true, takenAt = original?.takenAt ?: now(), sizeBytes = newSize,
                         width = result.width, height = result.height, durationMs = info.durationMs, latitude = original?.latitude,
-                        longitude = original?.longitude, eventId = task.eventId, generated = true,
+                        longitude = original?.longitude, eventId = original?.eventId, generated = true,
                     ),
                 )
                 dao.update(task.copy(status = TaskStatus.DONE, outputBytes = newSize, outputUri = newUri.toString(), error = encoder, updatedAt = now()))

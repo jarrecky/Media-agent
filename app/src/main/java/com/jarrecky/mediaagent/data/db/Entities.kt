@@ -41,6 +41,8 @@ data class MediaEntity(
     val eyesClosed: Boolean? = null,
     /** SigLIP "fingerprint" of a video (mean of a few frames, 768 float32), to learn from past choices. */
     val videoEmbedding: ByteArray? = null,
+    /** The old-videos rule has already decided about this video (reset when the rule or categories change). */
+    @ColumnInfo(defaultValue = "0") val ruleChecked: Boolean = false,
 )
 
 /** A compression level the user applied to a video: the examples the app learns from. */
@@ -105,7 +107,12 @@ data class CompressionTaskEntity(
     val attempts: Int = 0,
     val error: String? = null,
     @ColumnInfo(defaultValue = "0") val updatedAt: Long = 0,
-)
+) {
+    companion object {
+        /** [eventId] of videos queued by the old-videos rule that belong to no event. */
+        const val NO_EVENT = 0L
+    }
+}
 
 /** A user-defined video category, e.g. "Dance classes" -> High compression. */
 @Entity(tableName = "video_categories")

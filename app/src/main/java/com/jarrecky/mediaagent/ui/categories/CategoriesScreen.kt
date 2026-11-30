@@ -140,9 +140,15 @@ fun CategoriesScreen(onBack: () -> Unit) {
                     examples = examples.filter { it.categoryId == cat.id },
                     canAdd = modelReady && working == null,
                     onAddExamples = { pickFor(cat.id) },
-                    onRemoveExample = { ex -> scope.launch { ex.thumbnailPath?.let { File(it).delete() }; c.db.categories().deleteExample(ex.id) } },
-                    onChangeAction = { a -> scope.launch { c.db.categories().update(cat.copy(action = a.name)) } },
-                    onDelete = { scope.launch { deleteCategory(c, cat.id) } },
+                    onRemoveExample = { ex ->
+                        scope.launch {
+                            ex.thumbnailPath?.let { File(it).delete() }
+                            c.db.categories().deleteExample(ex.id)
+                            c.db.media().resetRuleChecked()
+                        }
+                    },
+                    onChangeAction = { a -> scope.launch { c.db.categories().update(cat.copy(action = a.name)); c.db.media().resetRuleChecked() } },
+                    onDelete = { scope.launch { deleteCategory(c, cat.id); c.db.media().resetRuleChecked() } },
                 )
             }
             item {
@@ -282,6 +288,8 @@ private suspend fun addExamples(c: AppContainer, categoryId: Long, uris: List<Ur
     c.db.categories().insertExamples(
         results.map { CategoryExampleEntity(categoryId = categoryId, embedding = Vectors.toBytes(it.embedding), thumbnailPath = it.thumbnail?.absolutePath, addedAt = now) },
     )
+    // The old-videos rule should look again at videos it already decided about.
+    c.db.media().resetRuleChecked()
     return results.size
 }
 

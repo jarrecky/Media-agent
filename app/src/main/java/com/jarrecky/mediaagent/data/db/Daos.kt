@@ -25,6 +25,29 @@ interface MediaDao {
     @Query("SELECT * FROM media WHERE eventId = :eventId ORDER BY takenAt")
     fun observeForEvent(eventId: Long): Flow<List<MediaEntity>>
 
+    @Query("SELECT * FROM media WHERE id = :id")
+    suspend fun get(id: Long): MediaEntity?
+
+    /**
+     * Old videos the age rule may still decide about: not created by this app, not part of an event
+     * the user reviewed or still has to review (videos at ignored places do count), and not queued yet.
+     */
+    @Query(
+        "SELECT * FROM media WHERE isVideo = 1 AND generated = 0 AND ruleChecked = 0 AND takenAt < :cutoff " +
+            "AND (eventId IS NULL OR eventId IN (SELECT id FROM events WHERE status = 'IGNORED')) " +
+            "AND id NOT IN (SELECT mediaId FROM compression_tasks) ORDER BY takenAt",
+    )
+    suspend fun ageRuleCandidates(cutoff: Long): List<MediaEntity>
+
+    @Query("UPDATE media SET ruleChecked = 1 WHERE id = :id")
+    suspend fun markRuleChecked(id: Long)
+
+    @Query("UPDATE media SET ruleChecked = 0 WHERE ruleChecked = 1")
+    suspend fun resetRuleChecked()
+
+    @Query("UPDATE media SET videoEmbedding = :embedding WHERE id = :id")
+    suspend fun setVideoEmbedding(id: Long, embedding: ByteArray)
+
     @Query("SELECT COUNT(*) FROM media WHERE eventId IS NOT NULL AND id IN (:ids)")
     suspend fun countAssigned(ids: List<Long>): Int
 

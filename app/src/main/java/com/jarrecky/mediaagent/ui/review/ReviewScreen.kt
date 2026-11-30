@@ -190,6 +190,8 @@ fun ReviewScreen(eventId: Long, onBack: () -> Unit) {
                         state.videoActions[v.id] ?: VideoAction.KEEP_ORIGINAL,
                         state.learned[v.id],
                         state.categoryMatch[v.id],
+                        oldByRule = v.id in state.oldByRule,
+                        ageRuleMonths = state.ageRuleMonths,
                         onSetRemoved = { vm.setRemoved(v, it) },
                     ) { vm.setVideoAction(v.id, it) }
                 }
@@ -427,6 +429,8 @@ private fun VideoRow(
     action: VideoAction,
     learned: VideoActionLearner.Suggestion?,
     categoryMatch: VideoCategoryMatcher.Match?,
+    oldByRule: Boolean,
+    ageRuleMonths: Int,
     onSetRemoved: (Boolean) -> Unit,
     onChange: (VideoAction) -> Unit,
 ) {
@@ -446,7 +450,15 @@ private fun VideoRow(
                         color = MaterialTheme.colorScheme.primary,
                     )
                 }
-                learned?.takeIf { category == null && it.action == action }?.let {
+                val byAge = category == null && oldByRule
+                if (byAge) {
+                    Text(
+                        "Older than $ageRuleMonths months: your rule for old videos",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                learned?.takeIf { category == null && !byAge && it.action == action }?.let {
                     Text(
                         "Suggested: you chose ${it.action.shortLabel()} for ${it.basedOn} similar ${if (it.basedOn == 1) "video" else "videos"}",
                         style = MaterialTheme.typography.labelMedium,

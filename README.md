@@ -118,6 +118,20 @@ videos. A new video gets a category's level when its closest example is similar 
 screen says "Matches your category …". Priority: your categories, then learned choices, then
 the default level. Matching judges what the video looks like, not its sound or who is in it.
 
+### Old videos rule
+
+Settings → Old videos: "Compress old videos automatically", older than N months (default 15)
+to a level (default Medium). Every scan checks videos taken before that, across the whole
+library, including videos that belong to no event or to an ignored place. Videos in events the
+user reviews are left to the review screen, where the rule pre-selects the level. A video
+matching one of the user's categories gets the category's level instead (even "keep
+original"); the others get the rule's level. With categories defined, videos wait until the
+SigLIP model is downloaded so they can be compared. Queued videos compress overnight like any
+other, and originals are only trashed after the user confirms. Changing the rule or the
+categories makes the app re-check videos it hasn't queued yet.
+
+Priority for a video's level: categories → old-videos rule → learned choices → default.
+
 ### Places not suggested
 
 In an event, "Don't suggest <place> again" treats that spot (1 km) or the whole area (25 km)

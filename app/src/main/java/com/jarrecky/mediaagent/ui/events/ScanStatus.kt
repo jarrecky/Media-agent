@@ -62,10 +62,11 @@ fun describeScan(s: ScanState): String = when {
         ScanPhase.OLDER_MEDIA -> "Scanning older photos · ${s.done} checked"
         ScanPhase.EVENTS -> "Detecting events…"
         ScanPhase.ANALYZING -> if (s.total > 0) "Analysing photos and videos · ${s.done} of ${s.total}" else "Analysing photos and videos…"
+        ScanPhase.OLD_VIDEOS -> "Checking old videos for compression · ${s.done} of ${s.total}"
         ScanPhase.FINISHING -> "Finishing…"
     }
 }
 
 /** 0..1 when the amount of work is known, otherwise null (indeterminate bar). */
 fun scanFraction(s: ScanState): Float? =
-    if (s.running && s.phase == ScanPhase.ANALYZING && s.total > 0) s.done.toFloat() / s.total else null
+    if (s.running && (s.phase == ScanPhase.ANALYZING || s.phase == ScanPhase.OLD_VIDEOS) && s.total > 0) s.done.toFloat() / s.total else null
