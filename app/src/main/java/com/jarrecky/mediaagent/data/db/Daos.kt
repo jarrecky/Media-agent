@@ -97,7 +97,7 @@ interface CompressionDao {
     suspend fun resetRunning()
 
     /** "Try again" for a skipped or failed video. */
-    @Query("UPDATE compression_tasks SET status = 'QUEUED', attempts = 0, error = NULL, outputBytes = NULL WHERE mediaId = :mediaId")
+    @Query("UPDATE compression_tasks SET status = 'QUEUED', attempts = 0, error = NULL, outputBytes = NULL, outputUri = NULL WHERE mediaId = :mediaId")
     suspend fun requeue(mediaId: Long)
 
     @Query("SELECT * FROM compression_tasks WHERE status = 'DONE' ORDER BY updatedAt")

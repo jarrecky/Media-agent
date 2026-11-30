@@ -4,6 +4,7 @@ package com.jarrecky.mediaagent.ui.cleanup
 
 import android.app.Activity
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -46,7 +47,9 @@ import com.jarrecky.mediaagent.data.db.CompressionTaskEntity
 import com.jarrecky.mediaagent.data.db.TaskStatus
 import com.jarrecky.mediaagent.ui.formatBytes
 import com.jarrecky.mediaagent.work.WorkScheduler
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Compressed copies are ready: move their originals to the trash to actually free the space. */
 @Composable
@@ -141,10 +144,27 @@ fun CleanupScreen(onBack: () -> Unit) {
                 TaskRow(
                     t,
                     describeTask(t, power, work, onlyIdle),
-                    onRetry = if (t.status == TaskStatus.SKIPPED || t.status == TaskStatus.FAILED) {
+                    retryLabel = if (t.status == TaskStatus.DONE || t.status == TaskStatus.ORIGINAL_TRASHED) "Compress again" else "Try again",
+                    onRetry = if (t.status in RETRYABLE) {
                         {
                             scope.launch {
-                                c.db.compression().requeue(t.mediaId)
+                                val source = Uri.parse(t.sourceUri)
+                                if (!withContext(Dispatchers.IO) { c.actions.exists(source) }) {
+                                    Toast.makeText(
+                                        context,
+                                        "The original is in the trash. Restore it in your gallery app first, then try again.",
+                                        Toast.LENGTH_LONG,
+                                    ).show()
+                                    return@launch
+                                }
+                                withContext(Dispatchers.IO) {
+                                    // Remove the earlier compressed copy so the new one replaces it.
+                                    t.outputUri?.let { out ->
+                                        c.actions.deleteOwn(Uri.parse(out))
+                                        Uri.parse(out).lastPathSegment?.toLongOrNull()?.let { c.db.media().delete(listOf(it)) }
+                                    }
+                                    c.db.compression().requeue(t.mediaId)
+                                }
                                 WorkScheduler.queueCompression(context, onlyIdle)
                             }
                         }
@@ -157,15 +177,17 @@ fun CleanupScreen(onBack: () -> Unit) {
     }
 }
 
+private val RETRYABLE = setOf(TaskStatus.SKIPPED, TaskStatus.FAILED, TaskStatus.DONE, TaskStatus.ORIGINAL_TRASHED)
+
 @Composable
-private fun TaskRow(t: CompressionTaskEntity, status: String, onRetry: (() -> Unit)?) {
+private fun TaskRow(t: CompressionTaskEntity, status: String, retryLabel: String, onRetry: (() -> Unit)?) {
     Card(Modifier.fillMaxWidth()) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(t.displayName, style = MaterialTheme.typography.bodyLarge)
                 Text(status, style = MaterialTheme.typography.bodySmall)
             }
-            if (onRetry != null) TextButton(onClick = onRetry) { Text("Try again") }
+            if (onRetry != null) TextButton(onClick = onRetry) { Text(retryLabel) }
         }
     }
 }

@@ -1,6 +1,8 @@
 package com.jarrecky.mediaagent.platform
 
 import android.content.Context
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Handler
@@ -28,6 +30,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.coroutines.resume
+import kotlin.math.abs
 import kotlin.coroutines.resumeWithException
 
 /**
@@ -37,7 +40,7 @@ import kotlin.coroutines.resumeWithException
 @OptIn(UnstableApi::class)
 class VideoCompressor(private val context: Context) {
 
-    data class SourceInfo(val width: Int, val height: Int, val bitrate: Int?, val durationMs: Long)
+    data class SourceInfo(val width: Int, val height: Int, val bitrate: Int?, val durationMs: Long, val hasAudio: Boolean = true)
 
     fun probe(uri: Uri): SourceInfo? {
         val r = MediaMetadataRetriever()
@@ -52,11 +55,42 @@ class VideoCompressor(private val context: Context) {
                 height = dh,
                 bitrate = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toIntOrNull(),
                 durationMs = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0,
+                hasAudio = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) == "yes",
             )
         } catch (e: Exception) {
             null
         } finally {
             r.release()
+        }
+    }
+
+    /**
+     * Checks a finished file before anyone relies on it: it must contain a video track (and an
+     * audio track if the source had one) and be as long as the source. Returns the problem, or
+     * null when the file looks right.
+     */
+    fun verify(file: File, source: SourceInfo): String? {
+        val extractor = MediaExtractor()
+        val retriever = MediaMetadataRetriever()
+        return try {
+            extractor.setDataSource(file.absolutePath)
+            val mimes = (0 until extractor.trackCount).map { extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME).orEmpty() }
+            retriever.setDataSource(file.absolutePath)
+            val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0
+            val tolerance = maxOf(1_500L, source.durationMs / 50)
+            when {
+                mimes.none { it.startsWith("video/") } -> "no video track"
+                source.hasAudio && mimes.none { it.startsWith("audio/") } -> "no audio track"
+                abs(duration - source.durationMs) > tolerance -> "length ${duration / 1000}s instead of ${source.durationMs / 1000}s"
+                // The first frame must decode; damaged files often fail here.
+                retriever.getFrameAtTime(0) == null -> "first frame can't be decoded"
+                else -> null
+            }
+        } catch (e: Exception) {
+            "unreadable (${e.message})"
+        } finally {
+            extractor.release()
+            retriever.release()
         }
     }
 

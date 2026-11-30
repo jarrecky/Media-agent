@@ -108,6 +108,7 @@ class CompressionWorker(context: Context, params: WorkerParameters) : CoroutineW
                     "${result.width}x${result.height}, ${result.averageVideoBitrate / 1000} kbps"
                 Log.i(TAG, "${task.displayName}: ${task.originalBytes} -> $newSize bytes ($encoder)")
                 if (newSize <= 0) error("The encoder produced an empty file ($encoder)")
+                c.compressor.verify(out, info)?.let { problem -> error("Compressed copy failed the check: $problem ($encoder)") }
                 if (newSize >= task.originalBytes * 0.9) {
                     // Already efficiently encoded; keeping two copies would waste space.
                     val pct = newSize * 100 / task.originalBytes

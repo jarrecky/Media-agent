@@ -77,17 +77,35 @@ Requires JDK 17+ and Android SDK platform 37.
   events are named by their dates.
 - Blur and duplicate thresholds are heuristics. They need tuning on real photo libraries.
 
-## Possible AI upgrade (free, on-device)
+## Smart detection (on-device AI)
 
-A model downloaded after installation could improve the suggestions without any server costs:
+Three free models (Apache 2.0) are downloaded once on Wi-Fi, about 102 MB. Each download is
+checked against a pinned SHA-256 hash. Everything runs on the phone.
 
-| Goal | Model type | Examples (check each license) | Size |
-|---|---|---|---|
-| Same event or not; near-duplicates | Image embeddings | MediaPipe Image Embedder (MobileNet-V3) | ~4–10 MB |
-| "Class recap" vs "showcase" vs "selfie", to pre-pick a compression level | Zero-shot image–text model | SigLIP 2, MobileCLIP | ~100–200 MB quantized |
-| Better "bad photo" detection (closed eyes, poor framing) | Aesthetic / quality score | NIMA-style MobileNet, or a small aesthetic head on top of CLIP/SigLIP embeddings | ~10 MB |
+| Model | Runtime | Used for |
+|---|---|---|
+| MediaPipe Image Embedder (MobileNet-V3, 4 MB) | MediaPipe Tasks | Near-duplicates the pixel hash misses (camera moved a little) |
+| MediaPipe Face Landmarker (4 MB) | MediaPipe Tasks | Closed eyes. Only suggested for removal when a similar shot of the same moment has open eyes |
+| SigLIP 2 base, image encoder, int8 (95 MB) | ONNX Runtime | Screenshots and documents start out left out of albums; second opinion on blur; videos labelled *class recap* / *performance* to pre-pick the compression level (Settings) |
 
-These models would run with LiteRT (formerly TensorFlow Lite) or ONNX Runtime Mobile. They
-would be downloaded on Wi-Fi while charging, from Hugging Face / GitHub Releases or Google
-Play's on-device AI delivery, and checked by SHA-256 hash. `PhotoAnalyzer` is the place to
-plug them in.
+SigLIP is used zero-shot: `tools/siglip_labels/generate_labels.py` precomputes the text side
+of each label and ships it as `app/src/main/assets/ai/siglip2_labels.json`, so the phone needs
+neither the text encoder nor a tokenizer. To change or add labels, edit the prompts there and
+re-run the script. The video labels have not yet been checked on real class/performance
+footage; they only pre-select an option the user can change.
+
+Without the models (still downloading, or turned off in Settings), the app falls back to the
+classic blur score and perceptual hash. Events waiting for review are re-analysed once the
+models arrive.
+
+### Places not suggested
+
+In an event, "Don't suggest <place> again" treats that spot (1 km) or the whole area (25 km)
+like home: no events, notifications or album suggestions there. Settings lists these places;
+"Suggest again" undoes it and brings back the events it had set aside.
+
+### Compression safety
+
+Only one compression run works at a time. Every compressed copy is checked before it counts
+as done: it needs a video track, an audio track if the original had one, the same length,
+and a decodable first frame. "Compress again" deletes a copy and redoes the video.

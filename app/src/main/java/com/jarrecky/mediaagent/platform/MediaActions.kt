@@ -28,6 +28,13 @@ class MediaActions(private val context: Context) {
 
     fun trashRequest(uris: List<Uri>): PendingIntent = MediaStore.createTrashRequest(resolver, uris, true)
 
+    /** Deletes a file this app created (e.g. a compressed copy); no confirmation is needed for those. */
+    fun deleteOwn(uri: Uri): Boolean = try {
+        resolver.delete(uri, null, null) > 0
+    } catch (e: Exception) {
+        false
+    }
+
     /** Albums on Android are folders, e.g. "Pictures/Berlin 2026". Gallery apps show them as albums. */
     fun moveToFolder(uri: Uri, relativePath: String): Boolean = try {
         val values = ContentValues().apply { put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath.withTrailingSlash()) }
