@@ -35,8 +35,26 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+
+    /** Required for expedited work ("Scan now") on Android 11, which runs it as a foreground service. */
+    override suspend fun getForegroundInfo(): ForegroundInfo =
+        ForegroundInfo(
+            Notifier.NOTIFICATION_SCAN,
+            MediaAgentApp.container(applicationContext).notifier.scanning(),
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+        )
+
+    private var lastReport = 0L
+
     override suspend fun doWork(): Result = try {
-        val finished = MediaAgentApp.container(applicationContext).scanEngine.run()
+        val finished = MediaAgentApp.container(applicationContext).scanEngine.run { p ->
+            // WorkManager stores progress in its database; a few updates per second are plenty.
+            val now = System.currentTimeMillis()
+            if (now - lastReport >= 300 || p.done == p.total) {
+                lastReport = now
+                setProgress(workDataOf(KEY_PHASE to p.phase.name, KEY_DONE to p.done, KEY_TOTAL to p.total))
+            }
+        }
         // Big events can take several passes to analyse; queue the next one right away.
         if (!finished) WorkScheduler.continueScan(applicationContext)
         Result.success()
@@ -51,7 +69,12 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         Result.retry()
     }
 
-    companion object { private const val TAG = "ScanWorker" }
+    companion object {
+        private const val TAG = "ScanWorker"
+        const val KEY_PHASE = "phase"
+        const val KEY_DONE = "done"
+        const val KEY_TOTAL = "total"
+    }
 }
 
 /**
@@ -206,9 +229,10 @@ class ModelDownloadWorker(context: Context, params: WorkerParameters) : Coroutin
 }
 
 object WorkScheduler {
-    private const val PERIODIC_SCAN = "periodic-scan"
-    private const val SCAN_NOW = "scan-now"
-    private const val SCAN_CONTINUE = "scan-continue"
+    const val PERIODIC_SCAN = "periodic-scan"
+    const val SCAN_NOW = "scan-now"
+    const val SCAN_CONTINUE = "scan-continue"
+    const val TAG_MANUAL_SCAN = "manual-scan"
     const val MODEL_DOWNLOAD = "ai-model-download"
     const val COMPRESSION = "compression"
     const val COMPRESSION_NOW = "compression-now"
@@ -238,6 +262,7 @@ object WorkScheduler {
             SCAN_NOW,
             ExistingWorkPolicy.KEEP,
             OneTimeWorkRequestBuilder<ScanWorker>()
+                .addTag(TAG_MANUAL_SCAN)
                 .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                 .build(),
         )

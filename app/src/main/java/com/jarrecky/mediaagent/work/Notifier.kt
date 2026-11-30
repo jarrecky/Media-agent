@@ -66,6 +66,15 @@ class Notifier(private val context: Context) {
         post(NOTIFICATION_COMPRESSION_DONE, notification)
     }
 
+    fun scanning() =
+        NotificationCompat.Builder(context, CHANNEL_COMPRESSION)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Looking for events in your photos")
+            .setOngoing(true)
+            .setSilent(true)
+            .setProgress(0, 0, true)
+            .build()
+
     fun modelDownload() =
         NotificationCompat.Builder(context, CHANNEL_COMPRESSION)
             .setSmallIcon(R.drawable.ic_notification)
@@ -109,6 +118,7 @@ class Notifier(private val context: Context) {
         const val NOTIFICATION_COMPRESSION_PROGRESS = 1
         const val NOTIFICATION_COMPRESSION_DONE = 2
         const val NOTIFICATION_MODEL_DOWNLOAD = 3
+        const val NOTIFICATION_SCAN = 4
         private const val NOTIFICATION_EVENT_BASE = 1000
         private const val REQUEST_CLEANUP = -1
     }

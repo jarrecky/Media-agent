@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -22,16 +23,21 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +47,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.jarrecky.mediaagent.MediaAgentApp
@@ -65,11 +73,25 @@ fun EventsScreen(onOpenEvent: (Long) -> Unit, onOpenSettings: () -> Unit, onOpen
     val settings by container.settings.settings.collectAsState(initial = null)
     val scan by container.settings.scanState.collectAsState(initial = null)
     var showDone by rememberSaveable { mutableStateOf(false) }
+    val scanState by rememberScanState()
+    val snackbar = remember { SnackbarHostState() }
 
     val toReview = events.filter { it.status == EventStatus.NEEDS_REVIEW || it.status == EventStatus.ANALYZING }
     val done = events.filter { it.status == EventStatus.DONE || it.status == EventStatus.IGNORED }
     val cleanupCount = tasks.count { it.status == TaskStatus.DONE }
     val queuedCount = tasks.count { it.status == TaskStatus.QUEUED || it.status == TaskStatus.RUNNING }
+
+    // Tell the user when a scan they could see finishes.
+    var wasBusy by remember { mutableStateOf(false) }
+    LaunchedEffect(scanState.busy) {
+        if (wasBusy && !scanState.busy) {
+            val waiting = toReview.size
+            snackbar.showSnackbar(
+                if (waiting == 0) "Scan finished. No events to review." else "Scan finished · $waiting ${if (waiting == 1) "event" else "events"} to review",
+            )
+        }
+        wasBusy = scanState.busy
+    }
 
     Scaffold(
         topBar = {
@@ -85,11 +107,20 @@ fun EventsScreen(onOpenEvent: (Long) -> Unit, onOpenSettings: () -> Unit, onOpen
                 },
             )
         },
+        snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
+            val busy = scanState.busy
             ExtendedFloatingActionButton(
-                onClick = { WorkScheduler.scanNow(context) },
-                icon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
-                text = { Text("Scan now") },
+                // FABs have no disabled state; while scanning it does nothing and looks muted.
+                onClick = { if (!busy) WorkScheduler.scanNow(context) },
+                containerColor = if (busy) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.primaryContainer,
+                contentColor = if (busy) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f) else MaterialTheme.colorScheme.onPrimaryContainer,
+                icon = {
+                    if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    else Icon(Icons.Filled.Refresh, contentDescription = null)
+                },
+                text = { Text(if (busy) "Scanning…" else "Scan now") },
+                modifier = Modifier.semantics { if (busy) disabled() },
             )
         },
     ) { padding ->
@@ -98,6 +129,21 @@ fun EventsScreen(onOpenEvent: (Long) -> Unit, onOpenSettings: () -> Unit, onOpen
             contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (scanState.busy) {
+                item {
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(describeScan(scanState), style = MaterialTheme.typography.bodyLarge)
+                            val fraction = scanFraction(scanState)
+                            if (fraction != null) {
+                                LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+                            } else {
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
+                }
+            }
             item {
                 StatusLine(
                     home = settings?.homeLabel ?: if (settings?.home != null) "set" else null,

@@ -47,16 +47,29 @@ class ScanEngine(
      * @param budgetMs time this pass may spend analysing photos. Returns false when analysis
      *   did not finish; the caller schedules another pass to continue.
      */
-    suspend fun run(now: Long = System.currentTimeMillis(), budgetMs: Long = 7 * 60_000): Boolean {
+    suspend fun run(
+        now: Long = System.currentTimeMillis(),
+        budgetMs: Long = 7 * 60_000,
+        onProgress: suspend (ScanProgress) -> Unit = {},
+    ): Boolean {
+        report = onProgress
+        found = 0
         val deadline = System.currentTimeMillis() + budgetMs
+        report(ScanProgress(ScanPhase.HOME))
         ensureHome(now)
+        report(ScanProgress(ScanPhase.NEW_MEDIA))
         scanNew(now)
         scanBacklogSlice(now)
+        report(ScanProgress(ScanPhase.EVENTS))
         detectEvents(now)
         val finished = analyzePending(deadline)
+        report(ScanProgress(ScanPhase.FINISHING))
         notifyPending(now)
         return finished
     }
+
+    private var report: suspend (ScanProgress) -> Unit = {}
+    private var found = 0
 
     private suspend fun ensureHome(now: Long) {
         val s = settings.current()
@@ -92,14 +105,19 @@ class ScanEngine(
 
         val months = settings.current().backlogMonthsPerDay.coerceIn(1, 12).toLong()
         val from = ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(cursor), zone()).minusMonths(months).toInstant().toEpochMilli()
-        scanner.takenBetween(from, cursor) { page -> insert(page) }
+        report(ScanProgress(ScanPhase.OLDER_MEDIA, done = found))
+        scanner.takenBetween(from, cursor) { page -> insert(page, ScanPhase.OLDER_MEDIA) }
         val oldest = scanner.oldestTakenAt()
         settings.updateScanState {
             it.copy(backlogCursorMs = from, backlogDone = oldest == null || from <= oldest, lastBacklogEpochDay = today)
         }
     }
 
-    private suspend fun insert(page: List<MediaEntity>) = db.media().insertIgnore(page)
+    private suspend fun insert(page: List<MediaEntity>, phase: ScanPhase = ScanPhase.NEW_MEDIA) {
+        db.media().insertIgnore(page)
+        found += page.size
+        report(ScanProgress(phase, done = found))
+    }
 
     private suspend fun detectEvents(now: Long) {
         val s = settings.current()
@@ -155,14 +173,19 @@ class ScanEngine(
 
         val ai = if (useAi) aiFactory() else null
         try {
-            for (event in events) {
-                val media = db.media().forEvent(event.id).filter { !it.generated }
+            fun needsBasic(m: MediaEntity) = !m.isVideo && m.sharpness == null
+            fun needsAi(m: MediaEntity) = ai != null && ai.available && !m.aiAnalyzed
+            val work = events.map { e -> e to db.media().forEvent(e.id).filter { !it.generated } }
+            val total = work.sumOf { (_, media) -> media.count { needsBasic(it) || needsAi(it) } }
+            var done = 0
+            report(ScanProgress(ScanPhase.ANALYZING, 0, total))
+            for ((event, media) in work) {
                 for (m in media) {
-                    val needsBasic = !m.isVideo && m.sharpness == null
-                    val needsAi = ai != null && ai.available && !m.aiAnalyzed
-                    if (!needsBasic && !needsAi) continue
+                    if (!needsBasic(m) && !needsAi(m)) continue
                     if (System.currentTimeMillis() > deadline) return false
-                    analyzeOne(m, ai.takeIf { needsAi })
+                    analyzeOne(m, ai.takeIf { needsAi(m) })
+                    done++
+                    report(ScanProgress(ScanPhase.ANALYZING, done, total))
                 }
                 applySuggestions(event.id)
                 if (event.status == EventStatus.ANALYZING) db.events().setStatus(event.id, EventStatus.NEEDS_REVIEW)
@@ -237,3 +260,8 @@ class ScanEngine(
         private const val DAY = 24 * 60 * 60 * 1000L
     }
 }
+
+enum class ScanPhase { HOME, NEW_MEDIA, OLDER_MEDIA, EVENTS, ANALYZING, FINISHING }
+
+/** [total] is 0 when the amount of work isn't known in advance. */
+data class ScanProgress(val phase: ScanPhase, val done: Int = 0, val total: Int = 0)
