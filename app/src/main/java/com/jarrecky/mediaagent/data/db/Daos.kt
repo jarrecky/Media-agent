@@ -76,8 +76,15 @@ interface CompressionDao {
     @Update
     suspend fun update(task: CompressionTaskEntity)
 
-    @Query("SELECT * FROM compression_tasks WHERE status = 'QUEUED' OR status = 'RUNNING' ORDER BY originalBytes DESC")
+    @Query("SELECT * FROM compression_tasks WHERE status = 'QUEUED' ORDER BY originalBytes DESC")
     suspend fun pending(): List<CompressionTaskEntity>
+
+    @Query("UPDATE compression_tasks SET status = 'QUEUED' WHERE status = 'RUNNING'")
+    suspend fun resetRunning()
+
+    /** "Try again" for a skipped or failed video. */
+    @Query("UPDATE compression_tasks SET status = 'QUEUED', attempts = 0, error = NULL, outputBytes = NULL WHERE mediaId = :mediaId")
+    suspend fun requeue(mediaId: Long)
 
     @Query("SELECT * FROM compression_tasks WHERE status = 'DONE' ORDER BY updatedAt")
     suspend fun doneAwaitingCleanup(): List<CompressionTaskEntity>

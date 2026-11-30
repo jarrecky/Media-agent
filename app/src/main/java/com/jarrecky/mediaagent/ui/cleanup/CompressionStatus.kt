@@ -92,7 +92,7 @@ fun describeTask(task: CompressionTaskEntity, power: PowerState, work: Compressi
         }
         TaskStatus.DONE -> "${formatBytes(task.originalBytes)} → ${formatBytes(task.outputBytes ?: 0)}"
         TaskStatus.ORIGINAL_TRASHED -> "Done · saved ${formatBytes(task.originalBytes - (task.outputBytes ?: 0))}"
-        TaskStatus.SKIPPED -> "Kept original: it was already compact"
+        TaskStatus.SKIPPED -> "Kept original: compressing would not have saved space" + (task.error?.let { "\n$it" } ?: "")
         TaskStatus.FAILED -> "Failed: ${task.error ?: "unknown error"}"
     }
 }

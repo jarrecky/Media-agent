@@ -9,6 +9,7 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -35,6 +37,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -134,17 +137,35 @@ fun CleanupScreen(onBack: () -> Unit) {
                     }
                 }
             }
-            items(tasks, key = { it.mediaId }) { TaskRow(it, describeTask(it, power, work, onlyIdle)) }
+            items(tasks, key = { it.mediaId }) { t ->
+                TaskRow(
+                    t,
+                    describeTask(t, power, work, onlyIdle),
+                    onRetry = if (t.status == TaskStatus.SKIPPED || t.status == TaskStatus.FAILED) {
+                        {
+                            scope.launch {
+                                c.db.compression().requeue(t.mediaId)
+                                WorkScheduler.queueCompression(context, onlyIdle)
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun TaskRow(t: CompressionTaskEntity, status: String) {
+private fun TaskRow(t: CompressionTaskEntity, status: String, onRetry: (() -> Unit)?) {
     Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp)) {
-            Text(t.displayName, style = MaterialTheme.typography.bodyLarge)
-            Text(status, style = MaterialTheme.typography.bodySmall)
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(t.displayName, style = MaterialTheme.typography.bodyLarge)
+                Text(status, style = MaterialTheme.typography.bodySmall)
+            }
+            if (onRetry != null) TextButton(onClick = onRetry) { Text("Try again") }
         }
     }
 }

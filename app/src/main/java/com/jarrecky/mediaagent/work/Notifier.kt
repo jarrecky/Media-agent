@@ -48,11 +48,18 @@ class Notifier(private val context: Context) {
         return post(NOTIFICATION_EVENT_BASE + event.id.toInt(), notification)
     }
 
-    fun notifyCompressionFinished(videoCount: Int, savedBytes: Long) {
+    fun notifyCompressionFinished(compressed: Int, kept: Int, savedBytes: Long) {
+        val title = when {
+            compressed == 0 -> "$kept ${plural(kept, "video")} kept as they were"
+            kept == 0 -> "Compressed $compressed ${plural(compressed, "video")}"
+            else -> "Compressed $compressed ${plural(compressed, "video")}, kept $kept as they were"
+        }
+        val text = if (compressed > 0) "Tap to move the originals to trash and free ${formatBytes(savedBytes)}"
+        else "Compressing would not have saved space. Tap for details."
         val notification = NotificationCompat.Builder(context, CHANNEL_COMPRESSION)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Compressed $videoCount videos")
-            .setContentText("Tap to move the originals to trash and free ${formatBytes(savedBytes)}")
+            .setContentTitle(title)
+            .setContentText(text)
             .setContentIntent(openApp(MainActivity.EXTRA_OPEN_CLEANUP, 1, REQUEST_CLEANUP))
             .setAutoCancel(true)
             .build()
@@ -68,6 +75,8 @@ class Notifier(private val context: Context) {
             .setSilent(true)
             .setProgress(total, current - 1, false)
             .build()
+
+    private fun plural(n: Int, word: String) = if (n == 1) word else "${word}s"
 
     private fun openApp(extra: String, value: Long, requestCode: Int): PendingIntent {
         val intent = Intent(context, MainActivity::class.java)

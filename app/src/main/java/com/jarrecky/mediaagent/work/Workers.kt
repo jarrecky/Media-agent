@@ -5,6 +5,8 @@ import android.content.pm.ServiceInfo
 import android.net.Uri
 import android.os.Build
 import android.util.Log
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -21,10 +23,12 @@ import com.jarrecky.mediaagent.data.db.MediaEntity
 import com.jarrecky.mediaagent.data.db.TaskStatus
 import com.jarrecky.mediaagent.domain.compression.CompressionLevel
 import com.jarrecky.mediaagent.platform.MediaStoreScanner
+import com.jarrecky.mediaagent.ui.formatBytes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import java.io.File
 import java.util.concurrent.TimeUnit
 
@@ -51,54 +55,83 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
  * default) idle; when the user picks the phone up, Android stops the worker, the current
  * video is abandoned and redone next time, so the phone never slows down while in use.
  */
+@OptIn(UnstableApi::class)
 class CompressionWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
+        // Several work requests can become runnable at the same moment (the queued run, the daily
+        // safety net, "Start now"). Only one may work through the queue, otherwise two runs encode
+        // the same video at once and trip over each other's files.
+        if (!runLock.tryLock()) {
+            Log.i(TAG, "Another compression run is already active")
+            return Result.success()
+        }
+        try {
+            return processQueue()
+        } finally {
+            runLock.unlock()
+        }
+    }
+
+    private suspend fun processQueue(): Result {
         val c = MediaAgentApp.container(applicationContext)
         val dao = c.db.compression()
-        var finished = 0
+        // A task left RUNNING belongs to a run that was killed; nobody else is running now.
+        dao.resetRunning()
+        var compressed = 0
+        var kept = 0
         var saved = 0L
         while (!isStopped) {
             val tasks = dao.pending()
             val task = tasks.firstOrNull() ?: break
-            tryForeground(c.notifier, finished + 1, finished + tasks.size, task.displayName)
+            tryForeground(c.notifier, compressed + kept + 1, compressed + kept + tasks.size, task.displayName)
 
-            dao.update(task.copy(status = TaskStatus.RUNNING, attempts = task.attempts + 1, updatedAt = System.currentTimeMillis()))
+            dao.update(task.copy(status = TaskStatus.RUNNING, attempts = task.attempts + 1, updatedAt = now()))
             val source = Uri.parse(task.sourceUri)
-            val out = File(applicationContext.cacheDir, "compress-${task.mediaId}.mp4")
+            val out = File.createTempFile("compress-${task.mediaId}-", ".mp4", applicationContext.cacheDir)
             try {
                 val info = c.compressor.probe(source) ?: error("Cannot read video")
                 val level = CompressionLevel.valueOf(task.level)
                 setProgress(progressData(task.mediaId, 0))
-                coroutineScope {
+                val result = coroutineScope {
                     val percent = MutableStateFlow(0)
                     val reporter = launch { percent.collect { setProgress(progressData(task.mediaId, it)) } }
-                    c.compressor.compress(source, out, level, info) { percent.value = it }
-                    reporter.cancel()
+                    c.compressor.compress(source, out, level, info) { percent.value = it }.also { reporter.cancel() }
                 }
 
                 val newSize = out.length()
-                if (newSize <= 0 || newSize >= task.originalBytes * 0.9) {
+                val encoder = "${result.videoEncoderName ?: "unknown encoder"}, " +
+                    "${result.width}x${result.height}, ${result.averageVideoBitrate / 1000} kbps"
+                Log.i(TAG, "${task.displayName}: ${task.originalBytes} -> $newSize bytes ($encoder)")
+                if (newSize <= 0) error("The encoder produced an empty file ($encoder)")
+                if (newSize >= task.originalBytes * 0.9) {
                     // Already efficiently encoded; keeping two copies would waste space.
-                    dao.update(task.copy(status = TaskStatus.SKIPPED, outputBytes = newSize, error = "No meaningful saving", updatedAt = now()))
+                    val pct = newSize * 100 / task.originalBytes
+                    dao.update(
+                        task.copy(
+                            status = TaskStatus.SKIPPED, outputBytes = newSize, updatedAt = now(),
+                            error = "Compressed copy was ${formatBytes(newSize)} of ${formatBytes(task.originalBytes)} ($pct%) · $encoder",
+                        ),
+                    )
+                    kept++
                     continue
                 }
                 val path = c.actions.relativePathOf(source) ?: "Movies/"
                 val original = c.db.media().forEvent(task.eventId).firstOrNull { it.id == task.mediaId }
                 val name = task.displayName.substringBeforeLast('.') + MediaStoreScanner.COMPRESSED_SUFFIX + ".mp4"
-                val newUri = c.actions.insertVideo(out, name, path, original?.takenAt ?: System.currentTimeMillis())
+                val newUri = c.actions.insertVideo(out, name, path, original?.takenAt ?: now())
                     ?: error("Could not save compressed video")
                 // Register the copy so event detection never treats it as new media.
                 c.db.media().upsert(
                     MediaEntity(
                         id = newUri.lastPathSegment!!.toLong(), uri = newUri.toString(), displayName = name,
                         mimeType = "video/mp4", isVideo = true, takenAt = original?.takenAt ?: now(), sizeBytes = newSize,
-                        width = 0, height = 0, durationMs = info.durationMs, latitude = original?.latitude,
+                        width = result.width, height = result.height, durationMs = info.durationMs, latitude = original?.latitude,
                         longitude = original?.longitude, eventId = task.eventId, generated = true,
                     ),
                 )
-                dao.update(task.copy(status = TaskStatus.DONE, outputBytes = newSize, outputUri = newUri.toString(), error = null, updatedAt = now()))
-                finished++
+                dao.update(task.copy(status = TaskStatus.DONE, outputBytes = newSize, outputUri = newUri.toString(), error = encoder, updatedAt = now()))
+                compressed++
                 saved += task.originalBytes - newSize
             } catch (e: CancellationException) {
                 dao.update(task.copy(status = TaskStatus.QUEUED, updatedAt = now()))
@@ -112,7 +145,7 @@ class CompressionWorker(context: Context, params: WorkerParameters) : CoroutineW
                 out.delete()
             }
         }
-        if (finished > 0) c.notifier.notifyCompressionFinished(finished, saved)
+        if (compressed + kept > 0) c.notifier.notifyCompressionFinished(compressed, kept, saved)
         return Result.success()
     }
 
@@ -131,6 +164,8 @@ class CompressionWorker(context: Context, params: WorkerParameters) : CoroutineW
 
     companion object {
         private const val TAG = "CompressionWorker"
+        /** All workers run in the app's single process, so a process-wide lock is enough. */
+        private val runLock = Mutex()
         /** Progress keys, read by the UI through WorkManager. */
         const val KEY_MEDIA_ID = "media_id"
         const val KEY_PERCENT = "percent"
