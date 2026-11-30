@@ -28,8 +28,14 @@ abstract class AppDatabase : RoomDatabase() {
     @DeleteColumn(tableName = "media", columnName = "videoKind")
     class DropVideoKind : AutoMigrationSpec
 
-    /** Inserts the event and assigns its media in one transaction. */
-    suspend fun createEvent(event: EventEntity, mediaIds: List<Long>): Long = withTransaction {
+    /**
+     * Inserts the event and assigns its media in one transaction. Returns null, creating
+     * nothing, if any of the media already belongs to an event, so the same photos can
+     * never end up in two events.
+     */
+    suspend fun createEvent(event: EventEntity, mediaIds: List<Long>): Long? = withTransaction {
+        val taken = mediaIds.chunked(500).sumOf { media().countAssigned(it) }
+        if (taken > 0) return@withTransaction null
         val id = events().insert(event)
         mediaIds.chunked(500).forEach { media().assign(it, id) }
         id

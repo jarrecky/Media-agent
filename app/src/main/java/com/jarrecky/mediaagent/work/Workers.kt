@@ -310,6 +310,13 @@ object WorkScheduler {
         )
     }
 
+    /** Developer reset: stops every scan and compression job (they're rescheduled afterwards). */
+    fun cancelAllWork(context: Context) {
+        val wm = WorkManager.getInstance(context)
+        listOf(PERIODIC_SCAN, SCAN_NOW, SCAN_CONTINUE, COMPRESSION, COMPRESSION_NOW, PERIODIC_COMPRESSION)
+            .forEach(wm::cancelUniqueWork)
+    }
+
     /** "Start now" from the app: still needs the charger, but not an idle phone. */
     fun compressNow(context: Context) {
         WorkManager.getInstance(context).enqueueUniqueWork(

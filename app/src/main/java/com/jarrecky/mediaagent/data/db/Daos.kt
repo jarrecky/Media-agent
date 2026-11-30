@@ -25,6 +25,9 @@ interface MediaDao {
     @Query("SELECT * FROM media WHERE eventId = :eventId ORDER BY takenAt")
     fun observeForEvent(eventId: Long): Flow<List<MediaEntity>>
 
+    @Query("SELECT COUNT(*) FROM media WHERE eventId IS NOT NULL AND id IN (:ids)")
+    suspend fun countAssigned(ids: List<Long>): Int
+
     @Query("UPDATE media SET eventId = :eventId WHERE id IN (:ids)")
     suspend fun assign(ids: List<Long>, eventId: Long)
 
@@ -77,6 +80,13 @@ interface EventDao {
 
     @Query("UPDATE events SET status = :status WHERE id = :id")
     suspend fun setStatus(id: Long, status: EventStatus)
+
+    /** Events left without any media (e.g. duplicates from overlapping scans in older versions). */
+    @Query("SELECT id FROM events WHERE status != 'DONE' AND id NOT IN (SELECT eventId FROM media WHERE eventId IS NOT NULL)")
+    suspend fun emptyEventIds(): List<Long>
+
+    @Query("DELETE FROM events WHERE id IN (:ids)")
+    suspend fun delete(ids: List<Long>)
 
     @Query("UPDATE events SET notifiedAt = :at WHERE id = :id")
     suspend fun setNotified(id: Long, at: Long)

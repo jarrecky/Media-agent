@@ -95,6 +95,10 @@ class Notifier(private val context: Context) {
             .setProgress(total, current - 1, false)
             .build()
 
+    fun cancelEvent(eventId: Long) = NotificationManagerCompat.from(context).cancel(NOTIFICATION_EVENT_BASE + eventId.toInt())
+
+    fun cancelAll() = NotificationManagerCompat.from(context).cancelAll()
+
     private fun plural(n: Int, word: String) = if (n == 1) word else "${word}s"
 
     private fun openApp(extra: String, value: Long, requestCode: Int): PendingIntent {

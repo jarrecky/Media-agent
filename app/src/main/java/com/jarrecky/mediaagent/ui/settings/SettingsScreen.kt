@@ -42,6 +42,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import android.widget.Toast
+import com.jarrecky.mediaagent.BuildConfig
 import com.jarrecky.mediaagent.MediaAgentApp
 import com.jarrecky.mediaagent.data.settings.IgnoredPlaces
 import com.jarrecky.mediaagent.data.settings.UserSettings
@@ -171,6 +173,8 @@ fun SettingsScreen(onBack: () -> Unit) {
             SwitchSetting("Pre-select duplicates for removal", st.defaultRemoveDuplicates) { v -> update { it.copy(defaultRemoveDuplicates = v) } }
             VideoActionSetting(title = "Videos", current = st.defaultVideoAction, showHelp = true) { v -> update { it.copy(defaultVideoAction = v) } }
 
+            if (BuildConfig.DEBUG) DeveloperTools()
+
             Section("Compression")
             SwitchSetting(
                 "Only when the phone is idle",
@@ -186,6 +190,48 @@ fun SettingsScreen(onBack: () -> Unit) {
     }
 
     if (choosingHome) HomePicker(onDismiss = { choosingHome = false })
+}
+
+/** Debug builds only: start over without reinstalling. */
+@Composable
+private fun DeveloperTools() {
+    val context = LocalContext.current
+    val c = remember { MediaAgentApp.container(context) }
+    val scope = rememberCoroutineScope()
+    var confirm by remember { mutableStateOf(false) }
+    var clearing by remember { mutableStateOf(false) }
+    Section("Developer (debug builds only)")
+    Text(
+        "Forgets all scanned media, events, the compression queue and learned video choices, and removes " +
+            "the app's notifications. Your settings, ignored places, downloaded AI models and your actual " +
+            "photos and videos are not touched.",
+        style = MaterialTheme.typography.bodySmall,
+    )
+    OutlinedButton(enabled = !clearing, onClick = { confirm = true }) {
+        Text(if (clearing) "Clearing…" else "Clear scan data")
+    }
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text("Clear scan data?") },
+            text = { Text("The next scan starts from scratch, like after a fresh install.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirm = false
+                    clearing = true
+                    scope.launch {
+                        WorkScheduler.cancelAllWork(context)
+                        c.scanEngine.clearScanData()
+                        val s = c.settings.current()
+                        WorkScheduler.schedulePeriodic(context, s.compressOnlyWhenIdle)
+                        clearing = false
+                        Toast.makeText(context, "Scan data cleared. Tap \"Scan now\" to start over.", Toast.LENGTH_LONG).show()
+                    }
+                }) { Text("Clear") }
+            },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
+        )
+    }
 }
 
 @Composable

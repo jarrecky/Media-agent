@@ -7,6 +7,7 @@ import com.jarrecky.mediaagent.data.db.EventEntity
 import com.jarrecky.mediaagent.data.db.EventStatus
 import com.jarrecky.mediaagent.data.db.MediaEntity
 import com.jarrecky.mediaagent.data.db.Suggestion
+import com.jarrecky.mediaagent.data.settings.ScanState
 import com.jarrecky.mediaagent.data.settings.SettingsRepository
 import com.jarrecky.mediaagent.domain.EventDetectionConfig
 import com.jarrecky.mediaagent.domain.EventDetector
@@ -22,6 +23,10 @@ import com.jarrecky.mediaagent.platform.PlaceNamer
 import com.jarrecky.mediaagent.platform.ai.AiAnalyzer
 import com.jarrecky.mediaagent.platform.ai.ModelManager
 import com.jarrecky.mediaagent.ui.formatDateRange
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -52,8 +57,27 @@ class ScanEngine(
         budgetMs: Long = 7 * 60_000,
         onProgress: suspend (ScanProgress) -> Unit = {},
     ): Boolean {
+        // Two overlapping scans would both turn the same new photos into an event. Only one
+        // runs; a scan that starts meanwhile has nothing left to do.
+        if (!runLock.tryLock()) return true
+        try {
+            return runLocked(now, budgetMs, onProgress)
+        } finally {
+            runLock.unlock()
+        }
+    }
+
+    /** Developer reset: forgets everything the scans found. Waits for a running scan to stop first. */
+    suspend fun clearScanData() = runLock.withLock {
+        withContext(Dispatchers.IO) { db.clearAllTables() }
+        settings.updateScanState { ScanState() }
+        notifier.cancelAll()
+    }
+
+    private suspend fun runLocked(now: Long, budgetMs: Long, onProgress: suspend (ScanProgress) -> Unit): Boolean {
         report = onProgress
         found = 0
+        removeEmptyEvents()
         val deadline = System.currentTimeMillis() + budgetMs
         report(ScanProgress(ScanPhase.HOME))
         ensureHome(now)
@@ -66,6 +90,13 @@ class ScanEngine(
         report(ScanProgress(ScanPhase.FINISHING))
         notifyPending(now)
         return finished
+    }
+
+    private suspend fun removeEmptyEvents() {
+        val empty = db.events().emptyEventIds()
+        if (empty.isEmpty()) return
+        db.events().delete(empty)
+        empty.forEach(notifier::cancelEvent)
     }
 
     private var report: suspend (ScanProgress) -> Unit = {}
@@ -257,6 +288,8 @@ class ScanEngine(
 
     companion object {
         private const val TAG = "ScanEngine"
+        /** One per process: every scan job runs in the app's single process. */
+        private val runLock = Mutex()
         private const val DAY = 24 * 60 * 60 * 1000L
     }
 }
