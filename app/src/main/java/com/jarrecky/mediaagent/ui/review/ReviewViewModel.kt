@@ -27,6 +27,8 @@ import kotlinx.coroutines.withContext
 data class ReviewState(
     val loading: Boolean = true,
     val event: EventEntity? = null,
+    /** Every photo and video of the event, in time order. */
+    val media: List<MediaEntity> = emptyList(),
     val suggested: List<MediaEntity> = emptyList(),
     val removeIds: Set<Long> = emptySet(),
     val videos: List<MediaEntity> = emptyList(),
@@ -34,10 +36,22 @@ data class ReviewState(
     val createAlbum: Boolean = true,
     val albumName: String = "",
     val albumBase: String = "Pictures",
+    /** Items the user chose to leave out of the album; they stay where they are. */
+    val excludeFromAlbum: Set<Long> = emptySet(),
     val applying: Boolean = false,
     val message: String? = null,
     val finished: Boolean = false,
 )
+
+/** Media that would be removed (photos marked for trash, videos set to Delete). */
+fun ReviewState.removedIds(): Set<Long> =
+    removeIds + videoActions.filterValues { it == VideoAction.DELETE }.keys
+
+/** Media that will be moved into the album, given the current choices. */
+fun ReviewState.albumItems(): List<MediaEntity> {
+    val removed = removedIds()
+    return media.filter { it.id !in removed }
+}
 
 class ReviewViewModel(app: Application, private val eventId: Long) : AndroidViewModel(app) {
 
@@ -73,6 +87,7 @@ class ReviewViewModel(app: Application, private val eventId: Long) : AndroidView
             _state.value = ReviewState(
                 loading = false,
                 event = event,
+                media = allMedia,
                 suggested = suggested,
                 removeIds = remove,
                 videos = videos,
@@ -96,6 +111,10 @@ class ReviewViewModel(app: Application, private val eventId: Long) : AndroidView
 
     fun setAllVideos(action: VideoAction) = _state.update { st -> st.copy(videoActions = st.videos.associate { it.id to action }) }
 
+    fun toggleInAlbum(id: Long) = _state.update { st ->
+        st.copy(excludeFromAlbum = if (id in st.excludeFromAlbum) st.excludeFromAlbum - id else st.excludeFromAlbum + id)
+    }
+
     fun setCreateAlbum(v: Boolean) = _state.update { it.copy(createAlbum = v) }
 
     fun setAlbumName(v: String) = _state.update { it.copy(albumName = v) }
@@ -110,13 +129,14 @@ class ReviewViewModel(app: Application, private val eventId: Long) : AndroidView
     fun apply() {
         val st = _state.value
         if (st.applying) return
-        val trash = allMedia.filter { it.id in st.removeIds || (it.isVideo && st.videoActions[it.id] == VideoAction.DELETE) }
+        val removed = st.removedIds()
+        val trash = allMedia.filter { it.id in removed }
         val trashIds = trash.map { it.id }.toSet()
         steps.clear()
         anyStepDone = false
         if (st.createAlbum && st.albumName.isNotBlank()) {
             val folder = "${st.albumBase.trim('/')}/${sanitizeFolderName(st.albumName)}"
-            val toMove = allMedia.filter { it.id !in trashIds }
+            val toMove = allMedia.filter { it.id !in trashIds && it.id !in st.excludeFromAlbum }
             toMove.chunked(CONSENT_CHUNK).forEach { steps += Step.Move(it, folder) }
         }
         trash.chunked(CONSENT_CHUNK).forEach { steps += Step.Trash(it) }

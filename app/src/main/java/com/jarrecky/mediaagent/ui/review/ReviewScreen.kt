@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -53,6 +54,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -124,6 +126,7 @@ fun ReviewScreen(eventId: Long, onBack: () -> Unit) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             return@Scaffold
         }
+        var showAllAlbum by rememberSaveable { mutableStateOf(false) }
         LazyVerticalGrid(
             columns = GridCells.Adaptive(96.dp),
             modifier = Modifier.fillMaxSize().padding(padding),
@@ -134,6 +137,20 @@ fun ReviewScreen(eventId: Long, onBack: () -> Unit) {
             val full: (androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan) = { GridItemSpan(maxLineSpan) }
             item(span = full) { Summary(state) }
             item(span = full) { AlbumSection(state, vm) }
+            if (state.createAlbum) {
+                val inAlbum = state.albumItems()
+                val shown = if (showAllAlbum || inAlbum.size <= ALBUM_PREVIEW) inAlbum else inAlbum.take(ALBUM_PREVIEW)
+                items(shown, key = { "album-${it.id}" }) { m ->
+                    AlbumTile(m, excluded = m.id in state.excludeFromAlbum, onClick = { vm.toggleInAlbum(m.id) })
+                }
+                if (inAlbum.size > ALBUM_PREVIEW) {
+                    item(span = full) {
+                        TextButton(onClick = { showAllAlbum = !showAllAlbum }) {
+                            Text(if (showAllAlbum) "Show fewer" else "Show all ${inAlbum.size}")
+                        }
+                    }
+                }
+            }
 
             item(span = full) { SectionHeader("Photos to remove", photosSubtitle(state)) }
             if (state.suggested.isNotEmpty()) {
@@ -158,6 +175,8 @@ fun ReviewScreen(eventId: Long, onBack: () -> Unit) {
         }
     }
 }
+
+private const val ALBUM_PREVIEW = 30
 
 private fun applyLabel(s: ReviewState): String {
     val removeVideos = s.videoActions.count { it.value == VideoAction.DELETE }
@@ -201,7 +220,47 @@ private fun AlbumSection(s: ReviewState, vm: ReviewViewModel) {
                     value = s.albumName, onValueChange = vm::setAlbumName,
                     label = { Text("Album name") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                 )
+                val items = s.albumItems()
+                val included = items.filter { it.id !in s.excludeFromAlbum }
+                val photos = included.count { !it.isVideo }
+                val videos = included.count { it.isVideo }
+                val excluded = items.size - included.size
+                Text(
+                    buildString {
+                        append("$photos photos and $videos videos will go into this album")
+                        if (excluded > 0) append(" ($excluded left out)")
+                        append(". Tap an item below to leave it out; it then stays where it is now.")
+                        val removed = s.removedIds().size
+                        if (removed > 0) append(" The $removed items marked for removal are not included.")
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun AlbumTile(m: MediaEntity, excluded: Boolean, onClick: () -> Unit) {
+    Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(6.dp)).clickable(onClick = onClick)) {
+        AsyncImage(model = m.uri, contentDescription = m.displayName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        if (m.isVideo) {
+            Row(
+                Modifier.align(Alignment.BottomStart).background(Color(0x99000000)).padding(horizontal = 4.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = "Video", tint = Color.White, modifier = Modifier.size(12.dp))
+                Text(formatDuration(m.durationMs), color = Color.White, style = MaterialTheme.typography.labelSmall)
+            }
+        }
+        if (excluded) {
+            Box(Modifier.fillMaxSize().background(Color(0xB3000000)))
+            Text(
+                "Not in album",
+                color = Color.White,
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.align(Alignment.Center),
+            )
         }
     }
 }
