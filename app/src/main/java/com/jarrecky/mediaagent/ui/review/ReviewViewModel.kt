@@ -59,7 +59,7 @@ fun ReviewState.removedIds(): Set<Long> =
 /** Media that will be moved into the album, given the current choices. */
 fun ReviewState.albumItems(): List<MediaEntity> {
     val removed = removedIds()
-    return media.filter { it.id !in removed }
+    return media.filter { it.id !in removed && it.id !in excludeFromAlbum }
 }
 
 class ReviewViewModel(app: Application, private val eventId: Long) : AndroidViewModel(app) {
@@ -127,6 +127,25 @@ class ReviewViewModel(app: Application, private val eventId: Long) : AndroidView
     }
 
     fun setVideoAction(id: Long, action: VideoAction) = _state.update { it.copy(videoActions = it.videoActions + (id to action)) }
+
+    /** Level a video had before it was marked for removal, so "Keep" can restore it. */
+    private val levelBeforeRemoval = HashMap<Long, VideoAction>()
+
+    /** Marks any photo or video for the trash (or takes the mark back). */
+    fun setRemoved(m: MediaEntity, removed: Boolean) = _state.update { st ->
+        if (m.isVideo) {
+            val current = st.videoActions[m.id] ?: VideoAction.KEEP_ORIGINAL
+            val next = if (removed) {
+                if (current != VideoAction.DELETE) levelBeforeRemoval[m.id] = current
+                VideoAction.DELETE
+            } else {
+                levelBeforeRemoval.remove(m.id) ?: VideoAction.KEEP_ORIGINAL
+            }
+            st.copy(videoActions = st.videoActions + (m.id to next))
+        } else {
+            st.copy(removeIds = if (removed) st.removeIds + m.id else st.removeIds - m.id)
+        }
+    }
 
     fun setAllVideos(action: VideoAction) = _state.update { st -> st.copy(videoActions = st.videos.associate { it.id to action }) }
 

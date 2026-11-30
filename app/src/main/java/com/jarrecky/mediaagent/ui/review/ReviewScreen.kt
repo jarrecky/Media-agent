@@ -27,6 +27,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.RestoreFromTrash
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
@@ -140,17 +142,27 @@ fun ReviewScreen(eventId: Long, onBack: () -> Unit) {
             val full: (androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan) = { GridItemSpan(maxLineSpan) }
             item(span = full) { Summary(state) }
             item(span = full) { AlbumSection(state, vm) }
-            if (state.createAlbum) {
-                val inAlbum = state.albumItems()
-                val shown = if (showAllAlbum || inAlbum.size <= ALBUM_PREVIEW) inAlbum else inAlbum.take(ALBUM_PREVIEW)
-                items(shown, key = { "album-${it.id}" }) { m ->
-                    AlbumTile(m, excluded = m.id in state.excludeFromAlbum, onClick = { vm.toggleInAlbum(m.id) })
-                }
-                if (inAlbum.size > ALBUM_PREVIEW) {
-                    item(span = full) {
-                        TextButton(onClick = { showAllAlbum = !showAllAlbum }) {
-                            Text(if (showAllAlbum) "Show fewer" else "Show all ${inAlbum.size}")
-                        }
+            // Every photo and video of the event: leave items out of the album or move them to the trash.
+            if (!state.createAlbum) {
+                item(span = full) { SectionHeader("All photos and videos", "Tap one to move it to the trash.") }
+            }
+            val all = state.media
+            val shown = if (showAllAlbum || all.size <= ALBUM_PREVIEW) all else all.take(ALBUM_PREVIEW)
+            val removed = state.removedIds()
+            items(shown, key = { "all-${it.id}" }) { m ->
+                MediaTile(
+                    m,
+                    inAlbumMode = state.createAlbum,
+                    excluded = m.id in state.excludeFromAlbum,
+                    removed = m.id in removed,
+                    onToggleAlbum = { vm.toggleInAlbum(m.id) },
+                    onSetRemoved = { vm.setRemoved(m, it) },
+                )
+            }
+            if (all.size > ALBUM_PREVIEW) {
+                item(span = full) {
+                    TextButton(onClick = { showAllAlbum = !showAllAlbum }) {
+                        Text(if (showAllAlbum) "Show fewer" else "Show all ${all.size}")
                     }
                 }
             }
@@ -172,7 +184,12 @@ fun ReviewScreen(eventId: Long, onBack: () -> Unit) {
                 item(span = full) { SectionHeader("Videos", "${state.videos.size} videos · ${formatBytes(state.videos.sumOf { it.sizeBytes })}") }
                 item(span = full) { AllVideosChips(onPick = vm::setAllVideos) }
                 items(state.videos, key = { it.id }, span = { GridItemSpan(maxLineSpan) }) { v ->
-                    VideoRow(v, state.videoActions[v.id] ?: VideoAction.KEEP_ORIGINAL, state.learned[v.id]) { vm.setVideoAction(v.id, it) }
+                    VideoRow(
+                        v,
+                        state.videoActions[v.id] ?: VideoAction.KEEP_ORIGINAL,
+                        state.learned[v.id],
+                        onSetRemoved = { vm.setRemoved(v, it) },
+                    ) { vm.setVideoAction(v.id, it) }
                 }
             }
         }
@@ -242,21 +259,20 @@ private fun AlbumSection(s: ReviewState, vm: ReviewViewModel) {
                     value = s.albumName, onValueChange = vm::setAlbumName,
                     label = { Text("Album name") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                 )
-                val items = s.albumItems()
-                val included = items.filter { it.id !in s.excludeFromAlbum }
+                val included = s.albumItems()
                 val photos = included.count { !it.isVideo }
                 val videos = included.count { it.isVideo }
-                val excluded = items.size - included.size
+                val removed = s.removedIds()
+                val excluded = s.media.count { it.id in s.excludeFromAlbum && it.id !in removed }
                 Text(
                     buildString {
                         append("$photos photos and $videos videos will go into this album")
                         if (excluded > 0) append(" ($excluded left out)")
-                        append(". Tap an item below to leave it out; it then stays where it is now.")
-                        if (items.any { it.contentKind in ReviewViewModel.NOT_FOR_ALBUM }) {
+                        append(". Tap an item below to leave it out of the album (it stays where it is now) or to move it to the trash.")
+                        if (s.media.any { it.contentKind in ReviewViewModel.NOT_FOR_ALBUM }) {
                             append(" Screenshots and documents start out left out.")
                         }
-                        val removed = s.removedIds().size
-                        if (removed > 0) append(" The $removed items marked for removal are not included.")
+                        if (removed.isNotEmpty()) append(" ${removed.size} marked for removal.")
                     },
                     style = MaterialTheme.typography.bodySmall,
                 )
@@ -266,8 +282,16 @@ private fun AlbumSection(s: ReviewState, vm: ReviewViewModel) {
 }
 
 @Composable
-private fun AlbumTile(m: MediaEntity, excluded: Boolean, onClick: () -> Unit) {
-    Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(6.dp)).clickable(onClick = onClick)) {
+private fun MediaTile(
+    m: MediaEntity,
+    inAlbumMode: Boolean,
+    excluded: Boolean,
+    removed: Boolean,
+    onToggleAlbum: () -> Unit,
+    onSetRemoved: (Boolean) -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(6.dp)).clickable { menu = true }) {
         AsyncImage(model = m.uri, contentDescription = m.displayName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         val kindLabel = when (m.contentKind) {
             "SCREENSHOT" -> "Screenshot"
@@ -289,13 +313,35 @@ private fun AlbumTile(m: MediaEntity, excluded: Boolean, onClick: () -> Unit) {
                 Text(formatDuration(m.durationMs), color = Color.White, style = MaterialTheme.typography.labelSmall)
             }
         }
-        if (excluded) {
-            Box(Modifier.fillMaxSize().background(Color(0xB3000000)))
-            Text(
-                "Not in album",
-                color = Color.White,
-                style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.align(Alignment.Center),
+        when {
+            removed -> {
+                Box(Modifier.fillMaxSize().background(Color(0xB3B00020)))
+                Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Filled.Delete, contentDescription = null, tint = Color.White)
+                    Text("Will be removed", color = Color.White, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            excluded && inAlbumMode -> {
+                Box(Modifier.fillMaxSize().background(Color(0xB3000000)))
+                Text(
+                    "Not in album",
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            }
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            if (inAlbumMode && !removed) {
+                DropdownMenuItem(
+                    text = { Text(if (excluded) "Put back into album" else "Leave out of album") },
+                    onClick = { menu = false; onToggleAlbum() },
+                )
+            }
+            DropdownMenuItem(
+                text = { Text(if (removed) "Keep (don't remove)" else "Move to trash") },
+                leadingIcon = { Icon(if (removed) Icons.Filled.RestoreFromTrash else Icons.Filled.Delete, contentDescription = null) },
+                onClick = { menu = false; onSetRemoved(!removed) },
             )
         }
     }
@@ -374,7 +420,13 @@ private fun AllVideosChips(onPick: (VideoAction) -> Unit) {
 }
 
 @Composable
-private fun VideoRow(v: MediaEntity, action: VideoAction, learned: VideoActionLearner.Suggestion?, onChange: (VideoAction) -> Unit) {
+private fun VideoRow(
+    v: MediaEntity,
+    action: VideoAction,
+    learned: VideoActionLearner.Suggestion?,
+    onSetRemoved: (Boolean) -> Unit,
+    onChange: (VideoAction) -> Unit,
+) {
     Card(Modifier.fillMaxWidth()) {
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             AsyncImage(
@@ -396,7 +448,7 @@ private fun VideoRow(v: MediaEntity, action: VideoAction, learned: VideoActionLe
                 }
                 Text(
                     when {
-                        action == VideoAction.DELETE -> "Will be moved to trash"
+                        action == VideoAction.DELETE -> "Will be moved to the trash (restorable for 30 days)"
                         estimate != null -> "≈ ${formatBytes(estimate)} after compression"
                         else -> "Kept as is"
                     },
@@ -404,13 +456,23 @@ private fun VideoRow(v: MediaEntity, action: VideoAction, learned: VideoActionLe
                 )
             }
             var open by remember { mutableStateOf(false) }
-            Box {
-                OutlinedButton(onClick = { open = true }) { Text(action.shortLabel()) }
-                DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                    VideoAction.entries.forEach { a ->
-                        DropdownMenuItem(text = { Text(a.label()) }, onClick = { open = false; onChange(a) })
+            val deleting = action == VideoAction.DELETE
+            if (!deleting) {
+                Box {
+                    OutlinedButton(onClick = { open = true }) { Text(action.shortLabel()) }
+                    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                        VideoAction.entries.filter { it != VideoAction.DELETE }.forEach { a ->
+                            DropdownMenuItem(text = { Text(a.label()) }, onClick = { open = false; onChange(a) })
+                        }
                     }
                 }
+            }
+            IconButton(onClick = { onSetRemoved(!deleting) }) {
+                Icon(
+                    if (deleting) Icons.Filled.RestoreFromTrash else Icons.Filled.Delete,
+                    contentDescription = if (deleting) "Keep this video" else "Move this video to the trash",
+                    tint = if (deleting) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                )
             }
         }
     }
