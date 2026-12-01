@@ -389,7 +389,7 @@ class ScanEngine(
         /** One per process: every scan job runs in the app's single process. */
         private val runLock = Mutex()
         /** Bump to rename pending events after a change in how places are named. */
-        private const val PLACE_NAMES_VERSION = 2
+        private const val PLACE_NAMES_VERSION = 3
         private const val DAY = 24 * 60 * 60 * 1000L
     }
 }

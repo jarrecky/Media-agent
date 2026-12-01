@@ -28,16 +28,30 @@ class PlaceNamer(private val context: Context) {
         GZIPInputStream(context.assets.open("geo/cities5000.tsv.gz")).bufferedReader().useLines { CityIndex.parse(it) }
     }
 
+    /** Geocoder answers per ~1 km square, so nearby photos don't each cost a network call. */
+    private val localityCache = HashMap<Pair<Long, Long>, String?>()
+
     /**
-     * Name for a group of photo locations: the most significant town near them (see [PlacePicker]),
-     * in the phone's language when the geocoder knows it. Falls back to the geocoder's answer for
-     * the centre point when no town of 5,000+ is within 30 km (remote mountains, at sea).
+     * Name for a group of photo locations: the place most of the photos were taken in. The
+     * geocoder names a sample of the photos' locations (not their average) and the most common
+     * plausible answer wins. Offline, or if the geocoder has nothing usable, the nearest town
+     * from the bundled list is used, with city districts mapped to their city.
      */
     suspend fun placeName(points: List<LatLon>): String? {
         if (points.isEmpty()) return null
-        val city = withContext(Dispatchers.Default) { PlacePicker.forEvent(points, cities) }
-        if (city != null) return PlacePicker.localizedOrDefault(city, geocode(city.location)?.locality)
-        return geocode(Geo.centroid(points))?.let { it.locality ?: it.subAdminArea ?: it.adminArea ?: it.countryName }
+        PlacePicker.vote(PlacePicker.samples(points).map { locality(it) })?.let { return it }
+        val city = withContext(Dispatchers.Default) { PlacePicker.offline(points, cities) } ?: return null
+        return PlacePicker.localizedOrDefault(city, locality(city.location))
+    }
+
+    private suspend fun locality(p: LatLon): String? {
+        val key = Math.round(p.lat * 100) to Math.round(p.lon * 100)
+        if (localityCache.containsKey(key)) return localityCache[key]
+        val a = geocode(p)
+        // Prefer the town (locality); outside town limits fall back to the area around it.
+        val name = listOfNotNull(a?.locality, a?.subAdminArea).firstOrNull(PlacePicker::isPlausibleName)
+        localityCache[key] = name
+        return name
     }
 
     suspend fun cityName(location: LatLon): String? = placeName(listOf(location))
