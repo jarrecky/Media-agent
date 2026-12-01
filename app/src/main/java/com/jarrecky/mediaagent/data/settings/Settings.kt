@@ -67,6 +67,7 @@ data class ScanState(
     val backlogNotifEpochDay: Long = -1,
     val backlogNotifCount: Int = 0,
     val homeComputedAt: Long = 0,
+    val placeNamesVersion: Int = 0,
 )
 
 class SettingsRepository(private val context: Context) {
@@ -102,6 +103,7 @@ class SettingsRepository(private val context: Context) {
         val notifDay = longPreferencesKey("scan_notif_day")
         val notifCount = intPreferencesKey("scan_notif_count")
         val homeComputedAt = longPreferencesKey("scan_home_computed_at")
+        val placeNamesVersion = intPreferencesKey("scan_place_names_version")
     }
 
     val settings: Flow<UserSettings> = context.dataStore.data.map(::settingsFrom)
@@ -115,6 +117,7 @@ class SettingsRepository(private val context: Context) {
             backlogNotifEpochDay = p[K.notifDay] ?: -1,
             backlogNotifCount = p[K.notifCount] ?: 0,
             homeComputedAt = p[K.homeComputedAt] ?: 0,
+            placeNamesVersion = p[K.placeNamesVersion] ?: 0,
         )
     }
 
@@ -159,6 +162,7 @@ class SettingsRepository(private val context: Context) {
                     backlogNotifEpochDay = p[K.notifDay] ?: -1,
                     backlogNotifCount = p[K.notifCount] ?: 0,
                     homeComputedAt = p[K.homeComputedAt] ?: 0,
+                    placeNamesVersion = p[K.placeNamesVersion] ?: 0,
                 ),
             )
             p[K.forwardAdded] = s.forwardAddedSec
@@ -168,6 +172,7 @@ class SettingsRepository(private val context: Context) {
             p[K.notifDay] = s.backlogNotifEpochDay
             p[K.notifCount] = s.backlogNotifCount
             p[K.homeComputedAt] = s.homeComputedAt
+            p[K.placeNamesVersion] = s.placeNamesVersion
         }
     }
 

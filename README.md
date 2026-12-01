@@ -73,7 +73,7 @@ Requires JDK 17+ and Android SDK platform 37.
 - WorkManager may refuse to start a foreground service from the background. Each video then has
   about 10 minutes to compress before Android stops the job; it is retried the next night.
   Very long 4K videos may need several tries.
-- Place names come from Android's Geocoder, which needs a network connection. Without one,
+- Place names: the app ships GeoNames' list of towns with 5,000+ inhabitants (CC BY 4.0, regenerate with `tools/cities/generate_cities.py`). An event is named after the most significant town near its photos (population weighted by distance, 30 km radius, photos vote), so a trip around Zakopane is "Zakopane" rather than a nearby village. Android's Geocoder (needs a network connection) supplies the town's name in the phone's language; with no town nearby it names the centre point as before.
   events are named by their dates.
 - Blur and duplicate thresholds are heuristics. They need tuning on real photo libraries.
 

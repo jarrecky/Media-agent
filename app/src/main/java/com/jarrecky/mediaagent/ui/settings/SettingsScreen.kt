@@ -235,6 +235,12 @@ fun SettingsScreen(onBack: () -> Unit, onOpenCategories: () -> Unit) {
                     WorkScheduler.schedulePeriodic(context, v)
                 }
             }
+            Text(
+                "Place names: towns from GeoNames (geonames.org, CC BY 4.0) and Android's geocoder.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.outline,
+                modifier = Modifier.padding(top = 16.dp),
+            )
         }
     }
 

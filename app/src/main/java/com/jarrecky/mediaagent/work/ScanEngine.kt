@@ -91,6 +91,7 @@ class ScanEngine(
         report = onProgress
         found = 0
         removeEmptyEvents()
+        renamePendingEventsOnce()
         val deadline = System.currentTimeMillis() + budgetMs
         report(ScanProgress(ScanPhase.HOME))
         ensureHome(now)
@@ -105,6 +106,23 @@ class ScanEngine(
         report(ScanProgress(ScanPhase.FINISHING))
         notifyPending(now)
         return finished
+    }
+
+    /**
+     * Events found before place naming looked at all photos (not just their average location)
+     * may carry a small village's name. Rename the ones still waiting for review, once.
+     */
+    private suspend fun renamePendingEventsOnce() {
+        if (settings.currentScanState().placeNamesVersion >= PLACE_NAMES_VERSION) return
+        val pending = db.events().withStatus(EventStatus.NEEDS_REVIEW) + db.events().withStatus(EventStatus.ANALYZING)
+        for (e in pending) {
+            val points = db.media().forEvent(e.id).mapNotNull { it.latLon() }
+            val place = placeNamer.placeName(points) ?: continue
+            if (place != e.placeName) {
+                db.events().update(e.copy(placeName = place, title = place))
+            }
+        }
+        settings.updateScanState { it.copy(placeNamesVersion = PLACE_NAMES_VERSION) }
     }
 
     private suspend fun removeEmptyEvents() {
@@ -186,7 +204,7 @@ class ScanEngine(
         val byId = unassigned.associateBy { it.id }
         for (e in events) {
             val items = e.mediaIds.mapNotNull(byId::get)
-            val place = placeNamer.cityName(e.center)
+            val place = placeNamer.placeName(items.mapNotNull { it.latLon() })
             val dates = formatDateRange(e.start, e.end)
             val event = EventEntity(
                 title = place ?: "Trip $dates",
@@ -370,6 +388,8 @@ class ScanEngine(
         private const val TAG = "ScanEngine"
         /** One per process: every scan job runs in the app's single process. */
         private val runLock = Mutex()
+        /** Bump to rename pending events after a change in how places are named. */
+        private const val PLACE_NAMES_VERSION = 2
         private const val DAY = 24 * 60 * 60 * 1000L
     }
 }
