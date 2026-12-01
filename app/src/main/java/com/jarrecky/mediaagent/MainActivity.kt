@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.dropUnlessResumed
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -86,6 +87,8 @@ class MainActivity : ComponentActivity() {
             if (!startOnboarding) nav.navigate(target) { launchSingleTop = true }
             deepLink.value = null
         }
+        // Every "back" below goes through dropUnlessResumed: it only acts while that screen is the
+        // active one, so a duplicate call during the exit animation can't pop the screen beneath.
         NavHost(nav, startDestination = if (startOnboarding) OnboardingRoute else EventsRoute) {
             composable<OnboardingRoute> {
                 OnboardingScreen(onDone = { nav.navigate(EventsRoute) { popUpTo(OnboardingRoute) { inclusive = true } } })
@@ -99,14 +102,14 @@ class MainActivity : ComponentActivity() {
                 )
             }
             composable<ReviewRoute> { entry ->
-                ReviewScreen(eventId = entry.toRoute<ReviewRoute>().eventId, onBack = { nav.popBackStack() })
+                ReviewScreen(eventId = entry.toRoute<ReviewRoute>().eventId, onBack = dropUnlessResumed { nav.popBackStack() })
             }
             composable<SettingsRoute> {
-                SettingsScreen(onBack = { nav.popBackStack() }, onOpenCategories = { nav.navigate(CategoriesRoute) })
+                SettingsScreen(onBack = dropUnlessResumed { nav.popBackStack() }, onOpenCategories = { nav.navigate(CategoriesRoute) })
             }
-            composable<CategoriesRoute> { CategoriesScreen(onBack = { nav.popBackStack() }) }
-            composable<OldVideosRoute> { OldVideosScreen(onBack = { nav.popBackStack() }) }
-            composable<CleanupRoute> { CleanupScreen(onBack = { nav.popBackStack() }) }
+            composable<CategoriesRoute> { CategoriesScreen(onBack = dropUnlessResumed { nav.popBackStack() }) }
+            composable<OldVideosRoute> { OldVideosScreen(onBack = dropUnlessResumed { nav.popBackStack() }) }
+            composable<CleanupRoute> { CleanupScreen(onBack = dropUnlessResumed { nav.popBackStack() }) }
         }
     }
 

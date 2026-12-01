@@ -3,6 +3,7 @@
 package com.jarrecky.mediaagent.ui.review
 
 import android.app.Activity
+import android.widget.Toast
 import android.app.Application
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
@@ -100,9 +101,19 @@ fun ReviewScreen(eventId: Long, onBack: () -> Unit) {
     LaunchedEffect(consent) {
         consent?.let { launcher.launch(IntentSenderRequest.Builder(it.intentSender).build()) }
     }
+    // Leaving the screen happens exactly once, keyed only on "finished". (It used to share an
+    // effect with the message; clearing the message restarted it and navigated back a second
+    // time, which could pop the events screen too and leave a blank screen.)
+    val context = LocalContext.current
+    LaunchedEffect(state.finished) {
+        if (state.finished) {
+            // The screen is closing, so a snackbar wouldn't be seen; a toast outlives it.
+            state.message?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+            onBack()
+        }
+    }
     LaunchedEffect(state.message) {
-        state.message?.let { snackbar.showSnackbar(it); vm.dismissMessage() }
-        if (state.finished) onBack()
+        if (!state.finished) state.message?.let { snackbar.showSnackbar(it); vm.dismissMessage() }
     }
 
     Scaffold(
