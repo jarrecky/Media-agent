@@ -54,6 +54,8 @@ data class ReviewState(
     val ageRuleMonths: Int = 0,
     /** Levels pre-selected from the user's past choices for similar videos. */
     val learned: Map<Long, VideoActionLearner.Suggestion> = emptyMap(),
+    /** The album switch was turned off because nothing was left to put in it (not by the user). */
+    val albumAutoOff: Boolean = false,
     /** Smart detection is on but its models are still downloading. */
     val aiPending: Boolean = false,
     val applying: Boolean = false,
@@ -69,6 +71,19 @@ fun ReviewState.removedIds(): Set<Long> =
 fun ReviewState.albumItems(): List<MediaEntity> {
     val removed = removedIds()
     return media.filter { it.id !in removed && it.id !in excludeFromAlbum }
+}
+
+/**
+ * The album switch turns itself off when nothing is left to put in the album (everything removed
+ * or left out), and back on when items return, but only if it had turned itself off.
+ */
+fun ReviewState.withConsistentAlbum(): ReviewState {
+    val empty = albumItems().isEmpty()
+    return when {
+        createAlbum && empty -> copy(createAlbum = false, albumAutoOff = true)
+        albumAutoOff && !empty -> copy(createAlbum = true, albumAutoOff = false)
+        else -> this
+    }
 }
 
 class ReviewViewModel(app: Application, private val eventId: Long) : AndroidViewModel(app) {
@@ -143,24 +158,25 @@ class ReviewViewModel(app: Application, private val eventId: Long) : AndroidView
                 albumName = name,
                 albumBase = s.albumBaseFolder,
             )
+            edit { it } // e.g. an event of only screenshots has nothing for an album
         }
     }
 
-    fun toggleRemove(id: Long) = _state.update { st ->
+    fun toggleRemove(id: Long) = edit { st ->
         st.copy(removeIds = if (id in st.removeIds) st.removeIds - id else st.removeIds + id)
     }
 
-    fun setAllSuggested(remove: Boolean) = _state.update { st ->
+    fun setAllSuggested(remove: Boolean) = edit { st ->
         st.copy(removeIds = if (remove) st.suggested.map { it.id }.toSet() else emptySet())
     }
 
-    fun setVideoAction(id: Long, action: VideoAction) = _state.update { it.copy(videoActions = it.videoActions + (id to action)) }
+    fun setVideoAction(id: Long, action: VideoAction) = edit { it.copy(videoActions = it.videoActions + (id to action)) }
 
     /** Level a video had before it was marked for removal, so "Keep" can restore it. */
     private val levelBeforeRemoval = HashMap<Long, VideoAction>()
 
     /** Marks any photo or video for the trash (or takes the mark back). */
-    fun setRemoved(m: MediaEntity, removed: Boolean) = _state.update { st ->
+    fun setRemoved(m: MediaEntity, removed: Boolean) = edit { st ->
         if (m.isVideo) {
             val current = st.videoActions[m.id] ?: VideoAction.KEEP_ORIGINAL
             val next = if (removed) {
@@ -175,13 +191,19 @@ class ReviewViewModel(app: Application, private val eventId: Long) : AndroidView
         }
     }
 
-    fun setAllVideos(action: VideoAction) = _state.update { st -> st.copy(videoActions = st.videos.associate { it.id to action }) }
+    fun setAllVideos(action: VideoAction) = edit { st -> st.copy(videoActions = st.videos.associate { it.id to action }) }
 
-    fun toggleInAlbum(id: Long) = _state.update { st ->
+    fun toggleInAlbum(id: Long) = edit { st ->
         st.copy(excludeFromAlbum = if (id in st.excludeFromAlbum) st.excludeFromAlbum - id else st.excludeFromAlbum + id)
     }
 
-    fun setCreateAlbum(v: Boolean) = _state.update { it.copy(createAlbum = v) }
+    fun setCreateAlbum(v: Boolean) = _state.update { it.copy(createAlbum = v, albumAutoOff = false) }
+
+    /**
+     * Applies a change to the user's choices and keeps the album switch honest: when nothing is
+     * left to put into the album it turns off by itself, and turns back on if items return.
+     */
+    private fun edit(change: (ReviewState) -> ReviewState) = _state.update { change(it).withConsistentAlbum() }
 
     fun setAlbumName(v: String) = _state.update { it.copy(albumName = v) }
 

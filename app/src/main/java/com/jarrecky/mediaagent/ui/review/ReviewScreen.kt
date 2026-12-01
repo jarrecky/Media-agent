@@ -28,6 +28,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.PhotoAlbum
+import androidx.compose.material.icons.outlined.PhotoAlbum
 import androidx.compose.material.icons.filled.RestoreFromTrash
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
@@ -143,41 +145,39 @@ fun ReviewScreen(eventId: Long, onBack: () -> Unit) {
             val full: (androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan) = { GridItemSpan(maxLineSpan) }
             item(span = full) { Summary(state) }
             item(span = full) { AlbumSection(state, vm) }
-            // Every photo and video of the event: leave items out of the album or move them to the trash.
-            if (!state.createAlbum) {
-                item(span = full) { SectionHeader("All photos and videos", "Tap one to move it to the trash.") }
-            }
-            val all = state.media
-            val shown = if (showAllAlbum || all.size <= ALBUM_PREVIEW) all else all.take(ALBUM_PREVIEW)
-            val removed = state.removedIds()
-            items(shown, key = { "all-${it.id}" }) { m ->
-                MediaTile(
-                    m,
-                    inAlbumMode = state.createAlbum,
-                    excluded = m.id in state.excludeFromAlbum,
-                    removed = m.id in removed,
-                    onToggleAlbum = { vm.toggleInAlbum(m.id) },
-                    onSetRemoved = { vm.setRemoved(m, it) },
-                )
-            }
-            if (all.size > ALBUM_PREVIEW) {
-                item(span = full) {
-                    TextButton(onClick = { showAllAlbum = !showAllAlbum }) {
-                        Text(if (showAllAlbum) "Show fewer" else "Show all ${all.size}")
+            // Photos: one grid, suggested ones first, each with one-tap buttons underneath.
+            val photos = state.media.filter { !it.isVideo }
+            if (photos.isNotEmpty()) {
+                val suggestedIds = state.suggested.map { it.id }.toSet()
+                val ordered = photos.filter { it.id in suggestedIds } + photos.filter { it.id !in suggestedIds }
+                val shown = if (showAllAlbum || ordered.size <= ALBUM_PREVIEW) ordered else ordered.take(ALBUM_PREVIEW)
+                val removed = state.removedIds()
+                val albumControls = state.createAlbum || state.albumAutoOff
+                item(span = full) { SectionHeader("Photos · ${photos.size}", photosSubtitle(state, albumControls)) }
+                if (state.suggested.isNotEmpty()) {
+                    item(span = full) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = { vm.setAllSuggested(true) }) { Text("Remove all ${state.suggested.size} suggested") }
+                            TextButton(onClick = { vm.setAllSuggested(false) }) { Text("Keep all") }
+                        }
                     }
                 }
-            }
-
-            item(span = full) { SectionHeader("Photos to remove", photosSubtitle(state)) }
-            if (state.suggested.isNotEmpty()) {
-                item(span = full) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = { vm.setAllSuggested(true) }) { Text("Select all") }
-                        TextButton(onClick = { vm.setAllSuggested(false) }) { Text("Keep all") }
-                    }
+                items(shown, key = { "photo-${it.id}" }) { m ->
+                    PhotoCell(
+                        m,
+                        removed = m.id in removed,
+                        albumControls = albumControls,
+                        inAlbum = m.id !in state.excludeFromAlbum,
+                        onToggleRemove = { vm.setRemoved(m, m.id !in removed) },
+                        onToggleAlbum = { vm.toggleInAlbum(m.id) },
+                    )
                 }
-                items(state.suggested, key = { it.id }) { m ->
-                    PhotoTile(m, selected = m.id in state.removeIds, onClick = { vm.toggleRemove(m.id) })
+                if (ordered.size > ALBUM_PREVIEW) {
+                    item(span = full) {
+                        TextButton(onClick = { showAllAlbum = !showAllAlbum }) {
+                            Text(if (showAllAlbum) "Show fewer" else "Show all ${ordered.size} photos")
+                        }
+                    }
                 }
             }
 
@@ -193,6 +193,9 @@ fun ReviewScreen(eventId: Long, onBack: () -> Unit) {
                         oldByRule = v.id in state.oldByRule,
                         ageRuleMonths = state.ageRuleMonths,
                         onSetRemoved = { vm.setRemoved(v, it) },
+                        albumControls = state.createAlbum || state.albumAutoOff,
+                        inAlbum = v.id !in state.excludeFromAlbum,
+                        onToggleAlbum = { vm.toggleInAlbum(v.id) },
                     ) { vm.setVideoAction(v.id, it) }
                 }
             }
@@ -205,24 +208,25 @@ private const val ALBUM_PREVIEW = 30
 private fun applyLabel(s: ReviewState): String {
     val removeVideos = s.videoActions.count { it.value == VideoAction.DELETE }
     val parts = buildList {
-        if (s.createAlbum) add("make album")
+        if (s.createAlbum && s.albumItems().isNotEmpty()) add("make album")
         if (s.removeIds.isNotEmpty() || removeVideos > 0) add("remove ${s.removeIds.size + removeVideos}")
         if (s.videoActions.values.any { it.level != null }) add("compress videos")
     }
     return if (parts.isEmpty()) "Done" else "Apply: " + parts.joinToString(", ")
 }
 
-private fun photosSubtitle(s: ReviewState): String {
+private fun photosSubtitle(s: ReviewState, albumControls: Boolean): String {
     val blurry = s.suggested.count { it.suggestion == Suggestion.BLURRY }
     val dup = s.suggested.count { it.suggestion == Suggestion.DUPLICATE }
     val eyes = s.suggested.count { it.suggestion == Suggestion.EYES_CLOSED }
-    if (s.suggested.isEmpty()) return "No blurry or duplicate photos found."
-    val parts = buildList {
+    val found = buildList {
         if (blurry > 0) add("$blurry look blurry")
         if (dup > 0) add("$dup are near-duplicates (the best shot of each burst is kept)")
         if (eyes > 0) add("$eyes have closed eyes and a better shot of the same moment exists")
     }
-    return parts.joinToString(", ") + ". Tap to change. Removed photos go to the trash for 30 days."
+    val how = if (albumControls) "Under each photo: remove it, or leave it out of the album." else "Under each photo: remove it."
+    val head = if (found.isEmpty()) "No blurry or duplicate photos found." else found.joinToString(", ") + "; they're shown first and marked for removal."
+    return "$head $how Tap a photo to view it. Removed photos go to the trash for 30 days."
 }
 
 @Composable
@@ -250,7 +254,14 @@ private fun AlbumSection(s: ReviewState, vm: ReviewViewModel) {
                     Text("Put into an album", style = MaterialTheme.typography.titleMedium)
                     Text("Moves the files into ${s.albumBase}/<album name>.", style = MaterialTheme.typography.bodySmall)
                 }
-                Switch(checked = s.createAlbum, onCheckedChange = vm::setCreateAlbum)
+                Switch(checked = s.createAlbum, enabled = s.albumItems().isNotEmpty(), onCheckedChange = vm::setCreateAlbum)
+            }
+            if (s.albumItems().isEmpty()) {
+                Text(
+                    "Turned off: everything is marked for removal or left out, so there's nothing to put in an album.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
             }
             var askIgnore by remember { mutableStateOf(false) }
             TextButton(onClick = { askIgnore = true }) { Text("Don't suggest ${s.event?.placeName ?: "this place"} again") }
@@ -272,7 +283,7 @@ private fun AlbumSection(s: ReviewState, vm: ReviewViewModel) {
                     buildString {
                         append("$photos photos and $videos videos will go into this album")
                         if (excluded > 0) append(" ($excluded left out)")
-                        append(". Tap an item below to leave it out of the album (it stays where it is now) or to move it to the trash.")
+                        append(". Use the album button under a photo or next to a video to leave it out; it then stays where it is now.")
                         if (s.media.any { it.contentKind in ReviewViewModel.NOT_FOR_ALBUM }) {
                             append(" Screenshots and documents start out left out.")
                         }
@@ -281,72 +292,6 @@ private fun AlbumSection(s: ReviewState, vm: ReviewViewModel) {
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun MediaTile(
-    m: MediaEntity,
-    inAlbumMode: Boolean,
-    excluded: Boolean,
-    removed: Boolean,
-    onToggleAlbum: () -> Unit,
-    onSetRemoved: (Boolean) -> Unit,
-) {
-    var menu by remember { mutableStateOf(false) }
-    Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(6.dp)).clickable { menu = true }) {
-        AsyncImage(model = m.uri, contentDescription = m.displayName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        val kindLabel = when (m.contentKind) {
-            "SCREENSHOT" -> "Screenshot"
-            "DOCUMENT" -> "Document"
-            else -> null
-        }
-        if (kindLabel != null) {
-            Text(
-                kindLabel, color = Color.White, style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.align(Alignment.TopStart).background(Color(0x99000000)).padding(horizontal = 4.dp, vertical = 2.dp),
-            )
-        }
-        if (m.isVideo) {
-            Row(
-                Modifier.align(Alignment.BottomStart).background(Color(0x99000000)).padding(horizontal = 4.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Filled.PlayArrow, contentDescription = "Video", tint = Color.White, modifier = Modifier.size(12.dp))
-                Text(formatDuration(m.durationMs), color = Color.White, style = MaterialTheme.typography.labelSmall)
-            }
-        }
-        when {
-            removed -> {
-                Box(Modifier.fillMaxSize().background(Color(0xB3B00020)))
-                Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(Icons.Filled.Delete, contentDescription = null, tint = Color.White)
-                    Text("Will be removed", color = Color.White, style = MaterialTheme.typography.labelSmall)
-                }
-            }
-            excluded && inAlbumMode -> {
-                Box(Modifier.fillMaxSize().background(Color(0xB3000000)))
-                Text(
-                    "Not in album",
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.align(Alignment.Center),
-                )
-            }
-        }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            if (inAlbumMode && !removed) {
-                DropdownMenuItem(
-                    text = { Text(if (excluded) "Put back into album" else "Leave out of album") },
-                    onClick = { menu = false; onToggleAlbum() },
-                )
-            }
-            DropdownMenuItem(
-                text = { Text(if (removed) "Keep (don't remove)" else "Move to trash") },
-                leadingIcon = { Icon(if (removed) Icons.Filled.RestoreFromTrash else Icons.Filled.Delete, contentDescription = null) },
-                onClick = { menu = false; onSetRemoved(!removed) },
-            )
         }
     }
 }
@@ -383,31 +328,73 @@ private const val SPOT_KM = 1.0
 private const val AREA_KM = 25.0
 
 @Composable
-private fun SectionHeader(title: String, subtitle: String) {
-    Column(Modifier.padding(top = 12.dp, bottom = 4.dp)) {
-        Text(title, style = MaterialTheme.typography.titleLarge)
-        Text(subtitle, style = MaterialTheme.typography.bodySmall)
+private fun PhotoCell(
+    m: MediaEntity,
+    removed: Boolean,
+    albumControls: Boolean,
+    inAlbum: Boolean,
+    onToggleRemove: () -> Unit,
+    onToggleAlbum: () -> Unit,
+) {
+    val context = LocalContext.current
+    Column {
+        Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(6.dp)).clickable { viewMedia(context, m) }) {
+            AsyncImage(model = m.uri, contentDescription = m.displayName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            val badge = when {
+                m.suggestion == Suggestion.BLURRY -> "Blurry"
+                m.suggestion == Suggestion.EYES_CLOSED -> "Eyes closed"
+                m.suggestion == Suggestion.DUPLICATE -> "Duplicate"
+                m.contentKind == "SCREENSHOT" -> "Screenshot"
+                m.contentKind == "DOCUMENT" -> "Document"
+                else -> null
+            }
+            badge?.let {
+                Text(
+                    it, color = Color.White, style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.align(Alignment.TopStart).background(Color(0x99000000)).padding(horizontal = 4.dp, vertical = 2.dp),
+                )
+            }
+            when {
+                removed -> Box(Modifier.fillMaxSize().background(Color(0x99B00020)))
+                albumControls && !inAlbum -> Box(Modifier.fillMaxSize().background(Color(0x99000000)))
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            IconButton(onClick = onToggleRemove, modifier = Modifier.size(40.dp)) {
+                Icon(
+                    if (removed) Icons.Filled.RestoreFromTrash else Icons.Filled.Delete,
+                    contentDescription = if (removed) "Keep this photo" else "Remove this photo",
+                    tint = if (removed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (albumControls) {
+                IconButton(onClick = onToggleAlbum, enabled = !removed, modifier = Modifier.size(40.dp)) {
+                    Icon(
+                        if (inAlbum) Icons.Filled.PhotoAlbum else Icons.Outlined.PhotoAlbum,
+                        contentDescription = if (inAlbum) "In the album; tap to leave it out" else "Left out of the album; tap to add it",
+                        tint = if (inAlbum && !removed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun viewMedia(context: android.content.Context, m: MediaEntity) {
+    runCatching {
+        context.startActivity(
+            android.content.Intent(android.content.Intent.ACTION_VIEW)
+                .setDataAndType(android.net.Uri.parse(m.uri), if (m.isVideo) "video/*" else "image/*")
+                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION),
+        )
     }
 }
 
 @Composable
-private fun PhotoTile(m: MediaEntity, selected: Boolean, onClick: () -> Unit) {
-    Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(6.dp)).clickable(onClick = onClick)) {
-        AsyncImage(model = m.uri, contentDescription = m.displayName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        Text(
-            when (m.suggestion) {
-                Suggestion.BLURRY -> "Blurry"
-                Suggestion.EYES_CLOSED -> "Eyes closed"
-                else -> "Duplicate"
-            },
-            color = Color.White,
-            style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.align(Alignment.BottomStart).background(Color(0x99000000)).padding(horizontal = 4.dp, vertical = 2.dp),
-        )
-        if (selected) {
-            Box(Modifier.fillMaxSize().background(Color(0x66000000)))
-            Icon(Icons.Filled.CheckCircle, contentDescription = "Will be removed", tint = Color.White, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp))
-        }
+private fun SectionHeader(title: String, subtitle: String) {
+    Column(Modifier.padding(top = 12.dp, bottom = 4.dp)) {
+        Text(title, style = MaterialTheme.typography.titleLarge)
+        Text(subtitle, style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -432,13 +419,17 @@ private fun VideoRow(
     oldByRule: Boolean,
     ageRuleMonths: Int,
     onSetRemoved: (Boolean) -> Unit,
+    albumControls: Boolean,
+    inAlbum: Boolean,
+    onToggleAlbum: () -> Unit,
     onChange: (VideoAction) -> Unit,
 ) {
+    val context = LocalContext.current
     Card(Modifier.fillMaxWidth()) {
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             AsyncImage(
                 model = v.uri, contentDescription = v.displayName, contentScale = ContentScale.Crop,
-                modifier = Modifier.size(72.dp).clip(RoundedCornerShape(6.dp)),
+                modifier = Modifier.size(72.dp).clip(RoundedCornerShape(6.dp)).clickable { viewMedia(context, v) },
             )
             Column(Modifier.weight(1f)) {
                 Text("${formatDuration(v.durationMs)} · ${formatBytes(v.sizeBytes)}", style = MaterialTheme.typography.bodyMedium)
@@ -488,6 +479,15 @@ private fun VideoRow(
                             DropdownMenuItem(text = { Text(a.label()) }, onClick = { open = false; onChange(a) })
                         }
                     }
+                }
+            }
+            if (albumControls) {
+                IconButton(onClick = onToggleAlbum, enabled = !deleting) {
+                    Icon(
+                        if (inAlbum) Icons.Filled.PhotoAlbum else Icons.Outlined.PhotoAlbum,
+                        contentDescription = if (inAlbum) "In the album; tap to leave it out" else "Left out of the album; tap to add it",
+                        tint = if (inAlbum && !deleting) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                    )
                 }
             }
             IconButton(onClick = { onSetRemoved(!deleting) }) {
