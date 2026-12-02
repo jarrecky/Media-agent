@@ -69,6 +69,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -436,14 +437,18 @@ private fun VideoRow(
     onChange: (VideoAction) -> Unit,
 ) {
     val context = LocalContext.current
+    // Two lines: picture and details get the full width; the buttons have their own row, so the
+    // text is never squeezed into a narrow column between the thumbnail and the buttons.
     Card(Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+      Column(Modifier.padding(8.dp)) {
+        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             AsyncImage(
                 model = v.uri, contentDescription = v.displayName, contentScale = ContentScale.Crop,
                 modifier = Modifier.size(72.dp).clip(RoundedCornerShape(6.dp)).clickable { viewMedia(context, v) },
             )
             Column(Modifier.weight(1f)) {
-                Text("${formatDuration(v.durationMs)} · ${formatBytes(v.sizeBytes)}", style = MaterialTheme.typography.bodyMedium)
+                Text(v.displayName, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${formatDuration(v.durationMs)} · ${formatBytes(v.sizeBytes)}", style = MaterialTheme.typography.bodySmall)
                 val category = categoryMatch?.takeIf { it.category.action == action }
                 category?.let {
                     Text(
@@ -480,6 +485,8 @@ private fun VideoRow(
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
             var open by remember { mutableStateOf(false) }
             val deleting = action == VideoAction.DELETE
             if (!deleting) {
@@ -509,6 +516,7 @@ private fun VideoRow(
                 )
             }
         }
+      }
     }
 }
 

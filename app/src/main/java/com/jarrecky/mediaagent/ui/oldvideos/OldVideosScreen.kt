@@ -28,7 +28,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.RestoreFromTrash
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -57,6 +59,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.jarrecky.mediaagent.AppContainer
@@ -78,7 +81,7 @@ enum class OldVideoChoice(val label: String) {
     RECOMPRESS_MEDIUM("Compress again: Medium"),
     RECOMPRESS_HIGH("Compress again: High"),
     KEEP_ORIGINAL("Undo, keep original"),
-    DELETE("Delete video"),
+    DELETE("Delete video completely"),
     ;
 
     val level: CompressionLevel?
@@ -197,44 +200,79 @@ fun OldVideosScreen(onBack: () -> Unit) {
 
 private fun applyLabel(choices: List<OldVideoChoice>): String {
     val keep = choices.count { it == OldVideoChoice.ACCEPT }
-    val other = choices.size - keep
-    return when {
-        other == 0 -> "Keep all $keep compressed"
-        keep == 0 -> "Apply ${choices.size} changes"
-        else -> "Apply: $keep kept compressed, $other changed"
+    val deleted = choices.count { it == OldVideoChoice.DELETE }
+    val other = choices.size - keep - deleted
+    if (deleted == 0 && other == 0) return "Keep all $keep compressed"
+    val parts = buildList {
+        if (keep > 0) add("$keep kept compressed")
+        if (deleted > 0) add("$deleted deleted")
+        if (other > 0) add("$other changed")
     }
+    return "Apply: " + parts.joinToString(", ")
 }
 
 @Composable
 private fun OldVideoRow(t: CompressionTaskEntity, choice: OldVideoChoice, onChoice: (OldVideoChoice) -> Unit) {
     val context = LocalContext.current
     var open by remember { mutableStateOf(false) }
+    // What to go back to when "delete" is tapped again.
+    var beforeDelete by remember { mutableStateOf(OldVideoChoice.ACCEPT) }
+    val deleting = choice == OldVideoChoice.DELETE
     Card(Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            val preview = t.outputUri ?: t.sourceUri
-            Box(Modifier.size(80.dp).clip(RoundedCornerShape(6.dp)).clickable { play(context, preview) }) {
-                AsyncImage(model = preview, contentDescription = t.displayName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                Icon(
-                    Icons.Filled.PlayArrow, contentDescription = "Play the compressed copy", tint = Color.White,
-                    modifier = Modifier.align(Alignment.Center).background(Color(0x88000000), CircleShape).padding(4.dp),
-                )
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(t.displayName, style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    "${formatBytes(t.originalBytes)} → ${formatBytes(t.outputBytes ?: 0)} · ${t.level.lowercase().replaceFirstChar { it.uppercase() }}",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                TextButton(onClick = { play(context, t.sourceUri) }, contentPadding = PaddingValues(0.dp)) { Text("Play original") }
-                Box {
-                    OutlinedButton(onClick = { open = true }) { Text(choice.label) }
-                    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                        OldVideoChoice.entries
-                            .filter { it.level == null || it.level!!.name != t.level } // "again" only at a different level
-                            .forEach { option ->
-                                DropdownMenuItem(text = { Text(option.label) }, onClick = { open = false; onChoice(option) })
-                            }
+        Column(Modifier.padding(8.dp)) {
+            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                val preview = t.outputUri ?: t.sourceUri
+                Box(Modifier.size(80.dp).clip(RoundedCornerShape(6.dp)).clickable { play(context, preview) }) {
+                    AsyncImage(model = preview, contentDescription = t.displayName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    Icon(
+                        Icons.Filled.PlayArrow, contentDescription = "Play the compressed copy", tint = Color.White,
+                        modifier = Modifier.align(Alignment.Center).background(Color(0x88000000), CircleShape).padding(4.dp),
+                    )
+                    if (deleting) Box(Modifier.fillMaxSize().background(Color(0x99B00020)))
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(t.displayName, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        "${formatBytes(t.originalBytes)} → ${formatBytes(t.outputBytes ?: 0)} · ${t.level.lowercase().replaceFirstChar { it.uppercase() }}",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    if (deleting) {
+                        Text(
+                            "Will be deleted completely: the original and the compressed copy (the original stays in the trash for 30 days)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
                     }
+                    TextButton(onClick = { play(context, t.sourceUri) }, contentPadding = PaddingValues(0.dp)) { Text("Play original") }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
+                if (!deleting) {
+                    Box {
+                        OutlinedButton(onClick = { open = true }) { Text(choice.label) }
+                        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                            OldVideoChoice.entries
+                                .filter { it != OldVideoChoice.DELETE } // has its own button
+                                .filter { it.level == null || it.level!!.name != t.level } // "again" only at a different level
+                                .forEach { option ->
+                                    DropdownMenuItem(text = { Text(option.label) }, onClick = { open = false; onChoice(option) })
+                                }
+                        }
+                    }
+                }
+                IconButton(onClick = {
+                    if (deleting) {
+                        onChoice(beforeDelete)
+                    } else {
+                        beforeDelete = choice
+                        onChoice(OldVideoChoice.DELETE)
+                    }
+                }) {
+                    Icon(
+                        if (deleting) Icons.Filled.RestoreFromTrash else Icons.Filled.Delete,
+                        contentDescription = if (deleting) "Don't delete this video" else "Delete this video completely",
+                        tint = if (deleting) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                    )
                 }
             }
         }
