@@ -20,6 +20,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.jarrecky.mediaagent.AppContainer
 import com.jarrecky.mediaagent.MediaAgentApp
 import com.jarrecky.mediaagent.data.db.CompressionTaskEntity
 import com.jarrecky.mediaagent.data.db.MediaEntity
@@ -28,6 +29,8 @@ import com.jarrecky.mediaagent.domain.compression.CompressionLevel
 import com.jarrecky.mediaagent.platform.MediaStoreScanner
 import com.jarrecky.mediaagent.ui.formatBytes
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -103,6 +106,25 @@ class CompressionWorker(context: Context, params: WorkerParameters) : CoroutineW
 
     private suspend fun processQueue(): Result {
         val c = MediaAgentApp.container(applicationContext)
+        try {
+            return compressQueued(c)
+        } finally {
+            // However the run ends (finished, a video to retry, or stopped because the phone was
+            // picked up), tell the user about old videos that are now ready to check.
+            withContext(NonCancellable) { notifyOldVideos(c) }
+        }
+    }
+
+    private suspend fun notifyOldVideos(c: AppContainer) {
+        val dao = c.db.compression()
+        val fresh = dao.unnotifiedOldVideos()
+        if (fresh.isEmpty()) return
+        val waiting = dao.oldVideosAwaitingReview()
+        c.notifier.notifyOldVideosReady(waiting.size, waiting.sumOf { it.originalBytes - (it.outputBytes ?: it.originalBytes) })
+        dao.markNotified(fresh.map { it.mediaId })
+    }
+
+    private suspend fun compressQueued(c: AppContainer): Result {
         val dao = c.db.compression()
         // A task left RUNNING belongs to a run that was killed; nobody else is running now.
         dao.resetRunning()
@@ -184,14 +206,6 @@ class CompressionWorker(context: Context, params: WorkerParameters) : CoroutineW
             }
         }
         if (userCompressed + userKept > 0) c.notifier.notifyCompressionFinished(userCompressed, userKept, userSaved)
-        // "I reduced the size of N old videos" once the whole batch is done (not after every interruption).
-        if (dao.pendingOldVideos() == 0) {
-            val ready = dao.unnotifiedOldVideos()
-            if (ready.isNotEmpty()) {
-                c.notifier.notifyOldVideosReady(ready.size, ready.sumOf { it.originalBytes - (it.outputBytes ?: it.originalBytes) })
-                dao.markNotified(ready.map { it.mediaId })
-            }
-        }
         return Result.success()
     }
 

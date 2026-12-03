@@ -109,7 +109,9 @@ class MainActivity : ComponentActivity() {
             }
             composable<CategoriesRoute> { CategoriesScreen(onBack = dropUnlessResumed { nav.popBackStack() }) }
             composable<OldVideosRoute> { OldVideosScreen(onBack = dropUnlessResumed { nav.popBackStack() }) }
-            composable<CleanupRoute> { CleanupScreen(onBack = dropUnlessResumed { nav.popBackStack() }) }
+            composable<CleanupRoute> {
+                CleanupScreen(onBack = dropUnlessResumed { nav.popBackStack() }, onOpenOldVideos = { nav.navigate(OldVideosRoute) })
+            }
         }
     }
 

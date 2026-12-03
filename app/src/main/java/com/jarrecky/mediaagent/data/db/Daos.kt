@@ -149,8 +149,9 @@ interface CompressionDao {
     @Query("SELECT * FROM compression_tasks WHERE source = 'AGE_RULE' AND status = 'DONE' AND notified = 0")
     suspend fun unnotifiedOldVideos(): List<CompressionTaskEntity>
 
-    @Query("SELECT COUNT(*) FROM compression_tasks WHERE source = 'AGE_RULE' AND status IN ('QUEUED', 'RUNNING')")
-    suspend fun pendingOldVideos(): Int
+    /** All old videos compressed and waiting for the user's check (not only new ones). */
+    @Query("SELECT * FROM compression_tasks WHERE source = 'AGE_RULE' AND status = 'DONE'")
+    suspend fun oldVideosAwaitingReview(): List<CompressionTaskEntity>
 
     @Query("UPDATE compression_tasks SET notified = 1 WHERE mediaId IN (:ids)")
     suspend fun markNotified(ids: List<Long>)

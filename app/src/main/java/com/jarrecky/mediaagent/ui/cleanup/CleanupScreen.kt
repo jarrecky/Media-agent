@@ -8,6 +8,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -53,10 +54,13 @@ import kotlinx.coroutines.withContext
 
 /** Compressed copies are ready: move their originals to the trash to actually free the space. */
 @Composable
-fun CleanupScreen(onBack: () -> Unit) {
+fun CleanupScreen(onBack: () -> Unit, onOpenOldVideos: () -> Unit) {
     val context = LocalContext.current
     val c = remember { MediaAgentApp.container(context) }
-    val tasks by c.db.compression().observeAll().collectAsState(initial = emptyList())
+    val allTasks by c.db.compression().observeAll().collectAsState(initial = emptyList())
+    // Old videos compressed by the rule are checked (kept, undone or deleted) on their own screen.
+    val tasks = allTasks.filter { it.source == CompressionTaskEntity.SOURCE_EVENT }
+    val oldToCheck = allTasks.count { it.source == CompressionTaskEntity.SOURCE_AGE_RULE && it.status == TaskStatus.DONE }
     val scope = rememberCoroutineScope()
     var pending by remember { mutableStateOf<List<CompressionTaskEntity>>(emptyList()) }
 
@@ -93,6 +97,16 @@ fun CleanupScreen(onBack: () -> Unit) {
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (oldToCheck > 0) {
+                item {
+                    Card(Modifier.fillMaxWidth().clickable(onClick = onOpenOldVideos)) {
+                        Column(Modifier.padding(16.dp)) {
+                            Text("$oldToCheck old ${if (oldToCheck == 1) "video was" else "videos were"} compressed automatically", style = MaterialTheme.typography.titleMedium)
+                            Text("Tap to check them: keep, delete, undo or pick another level.", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
             if (queued.isNotEmpty()) {
                 item {
                     Card(Modifier.fillMaxWidth()) {

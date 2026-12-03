@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RestoreFromTrash
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -260,19 +261,21 @@ private fun OldVideoRow(t: CompressionTaskEntity, choice: OldVideoChoice, onChoi
                         }
                     }
                 }
-                IconButton(onClick = {
-                    if (deleting) {
-                        onChoice(beforeDelete)
-                    } else {
-                        beforeDelete = choice
-                        onChoice(OldVideoChoice.DELETE)
-                    }
-                }) {
-                    Icon(
-                        if (deleting) Icons.Filled.RestoreFromTrash else Icons.Filled.Delete,
-                        contentDescription = if (deleting) "Don't delete this video" else "Delete this video completely",
-                        tint = if (deleting) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                    )
+                TextButton(
+                    onClick = {
+                        if (deleting) {
+                            onChoice(beforeDelete)
+                        } else {
+                            beforeDelete = choice
+                            onChoice(OldVideoChoice.DELETE)
+                        }
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = if (deleting) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                    ),
+                ) {
+                    Icon(if (deleting) Icons.Filled.RestoreFromTrash else Icons.Filled.Delete, contentDescription = null)
+                    Text(if (deleting) " Don't delete" else " Delete")
                 }
             }
         }

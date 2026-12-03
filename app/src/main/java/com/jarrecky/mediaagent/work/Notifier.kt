@@ -26,6 +26,10 @@ class Notifier(private val context: Context) {
                 .apply { description = "Asks what to do with the photos and videos of a trip or event" },
         )
         nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_REVIEW, "Ready for review", NotificationManager.IMPORTANCE_DEFAULT)
+                .apply { description = "Old videos the app compressed automatically and that wait for you to check them" },
+        )
+        nm.createNotificationChannel(
             NotificationChannel(CHANNEL_COMPRESSION, "Video compression", NotificationManager.IMPORTANCE_LOW)
                 .apply { description = "Progress and results of compressing videos overnight" },
         )
@@ -88,7 +92,7 @@ class Notifier(private val context: Context) {
     fun notifyOldVideosReady(count: Int, savedBytes: Long) {
         val title = "I reduced the size of $count old ${plural(count, "video")}"
         val text = "Saved ${formatBytes(savedBytes)}. Tap to check them: keep, undo, delete or pick another level."
-        val notification = NotificationCompat.Builder(context, CHANNEL_COMPRESSION)
+        val notification = NotificationCompat.Builder(context, CHANNEL_REVIEW)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(text)
@@ -133,6 +137,7 @@ class Notifier(private val context: Context) {
     companion object {
         const val CHANNEL_EVENTS = "events"
         const val CHANNEL_COMPRESSION = "compression"
+        const val CHANNEL_REVIEW = "review"
         const val NOTIFICATION_COMPRESSION_PROGRESS = 1
         const val NOTIFICATION_COMPRESSION_DONE = 2
         const val NOTIFICATION_MODEL_DOWNLOAD = 3
