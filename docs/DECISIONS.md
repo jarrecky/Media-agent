@@ -133,3 +133,32 @@ Each branch builds on the previous one (stacked), in this order:
   review, and photos the user kept before, aren't suggested.
 - Videos aren't covered (no hash for videos).
 - Notification at most once a week; can be turned off in Settings → Duplicates.
+
+## claude/motion-photos — slim old motion photos (proposal 4)
+
+- Motion photos are found by reading only the start (256 KB, for Google's XMP) and the end of
+  each JPEG; for Samsung's own format, whose marker sits before the video, up to 12 MB of the
+  end are read, but only for files with Samsung's trailer. Detection runs in the background.
+- Removing the video: everything before the video is kept byte for byte (EXIF with date and
+  GPS, XMP, the picture, an HDR gain map if any); the motion flag in XMP is switched from "1"
+  to "0" without changing any header's length. Samsung's trailer after the picture (which
+  holds the video and a few Samsung-only tags) goes with it.
+- Default: motion photos older than 3 months (0–24, Settings → Motion photos). Favourites are
+  protected and stay moving; protection settings are respected as everywhere else.
+- **In place**, not a new file: same name, album, date, favourite flag, no duplicate in Google
+  Photos backups from a "new" file. This needs Android's write confirmation once per Apply.
+  This does the work while the user is in the app (Android can't grant write access to a
+  background job), which is fine since removing the video takes milliseconds per photo.
+- Safety per file: the full original is read in its "original" variant (otherwise Android
+  hands out a copy without GPS, and writing it back would lose the location). It is kept as a
+  backup in the app's private folder, the new version is checked (readable, same picture size,
+  same date taken, same GPS, smaller), and only then is the file overwritten. If writing fails,
+  the original is written back. Files that don't pass are left unchanged and not suggested again.
+- Undo from History for **7 days**, by writing the backups back. After 7 days the backups are
+  deleted, and only then is the space really freed. (Trade-off: a week of safety for a week of
+  delay in saving space.)
+- The shared cleanup screen now has a second kind of action, "make smaller in place" (blue
+  overlay, savings shown under each photo), used again by the photo compression branch.
+- Database v10 adds media.hasMotion and media.motionBytes.
+- Not tested on real Samsung/Pixel motion photos here: the parser is unit-tested on synthetic
+  files in both formats. Check a few slimmed photos on the phone before relying on it.

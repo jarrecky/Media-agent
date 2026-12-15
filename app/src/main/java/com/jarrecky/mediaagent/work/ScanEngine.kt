@@ -28,6 +28,8 @@ import com.jarrecky.mediaagent.platform.PhotoAnalyzer
 import com.jarrecky.mediaagent.platform.PlaceNamer
 import com.jarrecky.mediaagent.platform.ProtectionChecker
 import com.jarrecky.mediaagent.platform.CodeDetector
+import com.jarrecky.mediaagent.platform.InPlaceEditor
+import com.jarrecky.mediaagent.platform.MotionPhotoReader
 import com.jarrecky.mediaagent.domain.cleanup.CleanupRule
 import com.jarrecky.mediaagent.platform.ai.AiAnalyzer
 import com.jarrecky.mediaagent.platform.ai.ModelManager
@@ -61,6 +63,8 @@ class ScanEngine(
     private val protection: ProtectionChecker? = null,
     private val cleanup: CleanupSources? = null,
     private val codes: CodeDetector? = null,
+    private val motion: MotionPhotoReader? = null,
+    private val inPlace: InPlaceEditor? = null,
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
 ) {
 
@@ -114,7 +118,9 @@ class ScanEngine(
         val screenshotsDone = oldVideosDone && prepareScreenshots(now, deadline)
         val temporaryDone = screenshotsDone && prepareTemporary(now, deadline)
         val duplicatesDone = temporaryDone && prepareDuplicates(now, deadline)
-        val finished = analysed && oldVideosDone && screenshotsDone && temporaryDone && duplicatesDone
+        val motionDone = duplicatesDone && prepareMotionPhotos(now, deadline)
+        inPlace?.deleteOldBackups(now)
+        val finished = analysed && oldVideosDone && screenshotsDone && temporaryDone && duplicatesDone && motionDone
         report(ScanProgress(ScanPhase.FINISHING))
         notifyPending(now)
         return finished
@@ -475,6 +481,30 @@ class ScanEngine(
             val (count, bytes) = sources.suggested(CleanupRule.DUPLICATES, now)
             if (count > 0 && notifier.notifyCleanup(CleanupRule.DUPLICATES, count, bytes)) {
                 settings.updateScanState { it.copy(duplicatesNotifiedAt = now) }
+            }
+        }
+        return true
+    }
+
+    /** Finds motion photos (reading only the start and end of each JPEG), then notifies weekly. */
+    private suspend fun prepareMotionPhotos(now: Long, deadline: Long): Boolean {
+        val sources = cleanup ?: return true
+        val reader = motion ?: return true
+        if (!settings.current().motionEnabled) return true
+        while (true) {
+            val batch = db.media().motionUnchecked(200)
+            if (batch.isEmpty()) break
+            for (m in batch) {
+                if (System.currentTimeMillis() > deadline) return false
+                val bytes = reader.videoBytes(Uri.parse(m.uri))
+                db.media().setMotion(m.id, bytes != null, bytes)
+            }
+        }
+        val state = settings.currentScanState()
+        if (now - state.motionNotifiedAt >= 7 * DAY) {
+            val (count, bytes) = sources.suggested(CleanupRule.MOTION_PHOTOS, now)
+            if (count > 0 && notifier.notifyCleanup(CleanupRule.MOTION_PHOTOS, count, bytes)) {
+                settings.updateScanState { it.copy(motionNotifiedAt = now) }
             }
         }
         return true

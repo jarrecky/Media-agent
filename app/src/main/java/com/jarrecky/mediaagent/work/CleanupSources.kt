@@ -15,6 +15,8 @@ data class CleanupSection(
     val preselected: Boolean,
     /** Shown first and never removed, e.g. the copy of a duplicate group that is kept. */
     val reference: MediaEntity? = null,
+    /** Space freed by applying the rule to an item (the whole file, or only the part removed). */
+    val savings: (MediaEntity) -> Long = { it.sizeBytes },
 )
 
 /** What each cleanup rule suggests right now. Protected files are never included. */
@@ -27,6 +29,23 @@ class CleanupSources(
         CleanupRule.SCREENSHOTS -> screenshots(now)
         CleanupRule.TEMPORARY -> temporary(now)
         CleanupRule.DUPLICATES -> duplicates()
+        CleanupRule.MOTION_PHOTOS -> motionPhotos(now)
+    }
+
+    private suspend fun motionPhotos(now: Long): List<CleanupSection> {
+        val s = settings.current()
+        if (!s.motionEnabled) return emptyList()
+        val cutoff = java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.systemDefault())
+            .minusMonths(s.motionMonths.toLong()).toInstant().toEpochMilli()
+        val items = unprotected(db.media().motionCandidates(cutoff))
+        return listOfNotNull(
+            CleanupSection(
+                "Motion photos older than ${s.motionMonths} months",
+                "Only the few seconds of video are removed; the photo, its date, location and album stay. " +
+                    "Favourites stay moving. You can undo for ${com.jarrecky.mediaagent.data.log.BACKUP_DAYS} days in History.",
+                items, preselected = true, savings = { it.motionBytes ?: 0 },
+            ).takeIf { items.isNotEmpty() },
+        )
     }
 
     /**
@@ -75,8 +94,8 @@ class CleanupSources(
 
     /** How many files the rule would remove by default, and their size. */
     suspend fun suggested(rule: CleanupRule, now: Long = System.currentTimeMillis()): Pair<Int, Long> {
-        val items = sections(rule, now).filter { it.preselected }.flatMap { it.items }
-        return items.size to items.sumOf { it.sizeBytes }
+        val sections = sections(rule, now).filter { it.preselected }
+        return sections.sumOf { it.items.size } to sections.sumOf { s -> s.items.sumOf { s.savings(it) } }
     }
 
     private suspend fun screenshots(now: Long): List<CleanupSection> {

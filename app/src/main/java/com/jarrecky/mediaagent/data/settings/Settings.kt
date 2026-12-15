@@ -64,6 +64,9 @@ data class UserSettings(
     val temporaryDays: Int = 7,
     /** Suggest removing copies of the same picture anywhere in the library. */
     val duplicatesEnabled: Boolean = true,
+    /** Suggest removing the video part of motion photos older than [motionMonths]. */
+    val motionEnabled: Boolean = true,
+    val motionMonths: Int = 3,
 )
 
 @Serializable
@@ -89,6 +92,7 @@ data class ScanState(
     val screenshotsNotifiedAt: Long = 0,
     val temporaryNotifiedAt: Long = 0,
     val duplicatesNotifiedAt: Long = 0,
+    val motionNotifiedAt: Long = 0,
 )
 
 class SettingsRepository(private val context: Context) {
@@ -126,6 +130,9 @@ class SettingsRepository(private val context: Context) {
         val temporaryNotifiedAt = longPreferencesKey("scan_temporary_notified_at")
         val duplicatesEnabled = booleanPreferencesKey("duplicates_enabled")
         val duplicatesNotifiedAt = longPreferencesKey("scan_duplicates_notified_at")
+        val motionEnabled = booleanPreferencesKey("motion_enabled")
+        val motionMonths = intPreferencesKey("motion_months")
+        val motionNotifiedAt = longPreferencesKey("scan_motion_notified_at")
         val screenshotsNotifiedAt = longPreferencesKey("scan_screenshots_notified_at")
 
         val forwardAdded = longPreferencesKey("scan_forward_added")
@@ -155,6 +162,7 @@ class SettingsRepository(private val context: Context) {
             screenshotsNotifiedAt = p[K.screenshotsNotifiedAt] ?: 0,
             temporaryNotifiedAt = p[K.temporaryNotifiedAt] ?: 0,
             duplicatesNotifiedAt = p[K.duplicatesNotifiedAt] ?: 0,
+            motionNotifiedAt = p[K.motionNotifiedAt] ?: 0,
         )
     }
 
@@ -193,6 +201,8 @@ class SettingsRepository(private val context: Context) {
             p[K.temporaryEnabled] = s.temporaryEnabled
             p[K.temporaryDays] = s.temporaryDays
             p[K.duplicatesEnabled] = s.duplicatesEnabled
+            p[K.motionEnabled] = s.motionEnabled
+            p[K.motionMonths] = s.motionMonths
         }
     }
 
@@ -212,6 +222,7 @@ class SettingsRepository(private val context: Context) {
             screenshotsNotifiedAt = p[K.screenshotsNotifiedAt] ?: 0,
             temporaryNotifiedAt = p[K.temporaryNotifiedAt] ?: 0,
             duplicatesNotifiedAt = p[K.duplicatesNotifiedAt] ?: 0,
+            motionNotifiedAt = p[K.motionNotifiedAt] ?: 0,
                 ),
             )
             p[K.forwardAdded] = s.forwardAddedSec
@@ -226,6 +237,7 @@ class SettingsRepository(private val context: Context) {
             p[K.screenshotsNotifiedAt] = s.screenshotsNotifiedAt
             p[K.temporaryNotifiedAt] = s.temporaryNotifiedAt
             p[K.duplicatesNotifiedAt] = s.duplicatesNotifiedAt
+            p[K.motionNotifiedAt] = s.motionNotifiedAt
         }
     }
 
@@ -264,6 +276,8 @@ class SettingsRepository(private val context: Context) {
             temporaryEnabled = p[K.temporaryEnabled] ?: true,
             temporaryDays = p[K.temporaryDays] ?: 7,
             duplicatesEnabled = p[K.duplicatesEnabled] ?: true,
+            motionEnabled = p[K.motionEnabled] ?: true,
+            motionMonths = p[K.motionMonths] ?: 3,
         )
     }
 

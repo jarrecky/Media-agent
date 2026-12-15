@@ -47,6 +47,10 @@ data class MediaEntity(
     val hasCode: Boolean? = null,
     /** SigLIP thinks it was taken only to remember something for a moment. Null until checked. */
     val temporary: Boolean? = null,
+    /** JPEG with a video appended (motion photo). Null until checked. */
+    val hasMotion: Boolean? = null,
+    /** Size of the appended video, i.e. what removing it saves. */
+    val motionBytes: Long? = null,
 )
 
 /** A compression level the user applied to a video: the examples the app learns from. */

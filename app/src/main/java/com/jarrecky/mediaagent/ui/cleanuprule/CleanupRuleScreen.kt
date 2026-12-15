@@ -28,6 +28,8 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.Compress
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.RestoreFromTrash
 import androidx.compose.material3.Button
@@ -63,6 +65,13 @@ import com.jarrecky.mediaagent.data.log.ActionKind
 import com.jarrecky.mediaagent.data.log.ActionLog
 import com.jarrecky.mediaagent.data.log.ActionPayload
 import com.jarrecky.mediaagent.domain.cleanup.CleanupRule
+import com.jarrecky.mediaagent.domain.cleanup.CleanupAction
+import com.jarrecky.mediaagent.data.log.BACKUP_DAYS
+import com.jarrecky.mediaagent.data.log.Replaced
+import com.jarrecky.mediaagent.platform.InPlaceEditor
+import com.jarrecky.mediaagent.work.SlimTransforms
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.jarrecky.mediaagent.ui.formatBytes
 import com.jarrecky.mediaagent.work.CleanupSection
 import kotlinx.coroutines.launch
@@ -112,6 +121,52 @@ fun CleanupRuleScreen(rule: CleanupRule, onBack: () -> Unit) {
         }
     }
 
+    // "Make smaller in place": needs write access first, then edits each file with a backup.
+    val slim = rule.action == CleanupAction.SLIM
+    val writeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        val chosen = pendingRemoval
+        if (result.resultCode != Activity.RESULT_OK) {
+            applying = false
+            return@rememberLauncherForActivityResult
+        }
+        scope.launch {
+            val transform = SlimTransforms.forRule(rule) ?: return@launch
+            val done = mutableListOf<Replaced>()
+            var saved = 0L
+            withContext(Dispatchers.IO) {
+                for (m in chosen) {
+                    when (val outcome = c.inPlace.edit(Uri.parse(m.uri), m.id, transform)) {
+                        is InPlaceEditor.Outcome.Done -> {
+                            done += Replaced(m.id, m.uri, outcome.backup.absolutePath)
+                            saved += m.sizeBytes - outcome.newSize
+                            c.db.media().setSize(m.id, outcome.newSize)
+                            c.db.media().setMotion(m.id, false, null)
+                        }
+                        // Not changed (e.g. not really smaller): don't suggest it again.
+                        is InPlaceEditor.Outcome.Skipped ->
+                            c.db.reviewDecisions().upsert(listOf(ReviewDecisionEntity(m.id, rule.name, "KEEP", System.currentTimeMillis())))
+                    }
+                }
+                if (done.isNotEmpty()) {
+                    ActionLog.record(
+                        c.db, ActionKind.REPLACED_IN_PLACE, "${rule.title}: made ${done.size} smaller, saved ${formatBytes(saved)}",
+                        done.size, ActionPayload(replaced = done),
+                    )
+                }
+                rememberKept(chosen.map { it.id }.toSet())
+            }
+            val skipped = chosen.size - done.size
+            Toast.makeText(
+                context,
+                "Saved ${formatBytes(saved)} on ${done.size} files" + (if (skipped > 0) "; $skipped left unchanged" else "") +
+                    ". Undo in History for ${BACKUP_DAYS} days.",
+                Toast.LENGTH_LONG,
+            ).show()
+            applying = false
+            onBack()
+        }
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -130,6 +185,10 @@ fun CleanupRuleScreen(rule: CleanupRule, onBack: () -> Unit) {
                             applying = true
                             if (toRemove.isEmpty()) {
                                 scope.launch { rememberKept(emptySet()); applying = false; onBack() }
+                            } else if (slim) {
+                                pendingRemoval = toRemove
+                                val request = c.actions.writeRequest(toRemove.map { Uri.parse(it.uri) })
+                                writeLauncher.launch(IntentSenderRequest.Builder(request.intentSender).build())
                             } else {
                                 pendingRemoval = toRemove
                                 val request = c.actions.trashRequest(toRemove.map { Uri.parse(it.uri) })
@@ -137,8 +196,14 @@ fun CleanupRuleScreen(rule: CleanupRule, onBack: () -> Unit) {
                             }
                         },
                     ) {
+                        val savings = sections.orEmpty().sumOf { s -> s.items.filter { it.id in marked }.sumOf { s.savings(it) } }
                         Text(
-                            if (toRemove.isEmpty()) "Keep all" else "Remove ${toRemove.size} (${formatBytes(toRemove.sumOf { it.sizeBytes })}), keep the rest",
+                            when {
+                                applying && slim -> "Working…"
+                                toRemove.isEmpty() -> "Keep all"
+                                slim -> "Slim ${toRemove.size} (saves ${formatBytes(savings)}), keep the rest"
+                                else -> "Remove ${toRemove.size} (${formatBytes(savings)}), keep the rest"
+                            },
                         )
                     }
                 }
@@ -160,6 +225,7 @@ fun CleanupRuleScreen(rule: CleanupRule, onBack: () -> Unit) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(
                     if (loaded.isEmpty()) "Nothing to review right now."
+                    else if (slim) "Files are made smaller in place: same name, album, date and location. History can undo it for $BACKUP_DAYS days. Files you keep as they are won't be suggested again."
                     else "Removed files go to the trash for 30 days, and History can restore them. Files you keep won't be suggested again.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -197,16 +263,28 @@ fun CleanupRuleScreen(rule: CleanupRule, onBack: () -> Unit) {
                     Column {
                         Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(6.dp)).clickable { view(context, m) }) {
                             AsyncImage(model = m.uri, contentDescription = m.displayName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                            if (removed) Box(Modifier.fillMaxSize().background(Color(0x99B00020)))
+                            if (removed) Box(Modifier.fillMaxSize().background(if (slim) Color(0x993F51B5) else Color(0x99B00020)))
                         }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { marked = if (removed) marked - m.id else marked + m.id }, modifier = Modifier.size(40.dp)) {
                                 Icon(
-                                    if (removed) Icons.Filled.RestoreFromTrash else Icons.Filled.Delete,
-                                    contentDescription = if (removed) "Keep" else "Remove",
-                                    tint = if (removed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    when {
+                                        slim && removed -> Icons.AutoMirrored.Filled.Undo
+                                        slim -> Icons.Filled.Compress
+                                        removed -> Icons.Filled.RestoreFromTrash
+                                        else -> Icons.Filled.Delete
+                                    },
+                                    contentDescription = when {
+                                        slim && removed -> "Keep as is"
+                                        slim -> "Make smaller"
+                                        removed -> "Keep"
+                                        else -> "Remove"
+                                    },
+                                    tint = if (removed) (if (slim) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
+                            if (slim) Text("−" + formatBytes(section.savings(m)), style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }

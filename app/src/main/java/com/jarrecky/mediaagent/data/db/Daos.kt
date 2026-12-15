@@ -86,6 +86,24 @@ interface MediaDao {
     @Query("SELECT id FROM media WHERE eventId IN (SELECT id FROM events WHERE status IN ('NEEDS_REVIEW', 'ANALYZING'))")
     suspend fun idsInPendingEvents(): List<Long>
 
+    @Query("SELECT * FROM media WHERE isVideo = 0 AND generated = 0 AND hasMotion IS NULL AND mimeType = 'image/jpeg' ORDER BY takenAt LIMIT :limit")
+    suspend fun motionUnchecked(limit: Int): List<MediaEntity>
+
+    @Query("UPDATE media SET hasMotion = :hasMotion, motionBytes = :motionBytes WHERE id = :id")
+    suspend fun setMotion(id: Long, hasMotion: Boolean?, motionBytes: Long?)
+
+    @Query("UPDATE media SET sizeBytes = :sizeBytes WHERE id = :id")
+    suspend fun setSize(id: Long, sizeBytes: Long)
+
+    /** Motion photos taken before [cutoff] that the user hasn't chosen to keep moving. */
+    @Query(
+        "SELECT * FROM media WHERE hasMotion = 1 AND takenAt < :cutoff " +
+            "AND id NOT IN (SELECT mediaId FROM review_decisions WHERE rule = 'MOTION_PHOTOS') " +
+            "AND (eventId IS NULL OR eventId NOT IN (SELECT id FROM events WHERE status IN ('NEEDS_REVIEW', 'ANALYZING'))) " +
+            "ORDER BY motionBytes DESC",
+    )
+    suspend fun motionCandidates(cutoff: Long): List<MediaEntity>
+
     @Query("UPDATE media SET hasCode = :hasCode WHERE id = :id")
     suspend fun setHasCode(id: Long, hasCode: Boolean)
 

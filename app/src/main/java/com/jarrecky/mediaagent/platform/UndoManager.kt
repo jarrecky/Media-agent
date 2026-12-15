@@ -24,6 +24,7 @@ class UndoManager(private val c: AppContainer) {
             ActionKind.TRASHED, ActionKind.ORIGINALS_TRASHED_AFTER_COMPRESSION, ActionKind.DELETED_COMPLETELY ->
                 p.uris.takeIf { it.isNotEmpty() }?.let { c.actions.untrashRequest(it.map(Uri::parse)) }
             ActionKind.MOVED_TO_ALBUM -> p.moves.takeIf { it.isNotEmpty() }?.let { m -> c.actions.writeRequest(m.map { Uri.parse(it.uri) }) }
+            ActionKind.REPLACED_IN_PLACE -> p.replaced.takeIf { it.isNotEmpty() }?.let { r -> c.actions.writeRequest(r.map { Uri.parse(it.uri) }) }
             ActionKind.PLACE_IGNORED, null -> null
         }
     }
@@ -47,6 +48,15 @@ class UndoManager(private val c: AppContainer) {
             ActionKind.MOVED_TO_ALBUM -> {
                 val moved = p.moves.count { c.actions.moveToFolder(Uri.parse(it.uri), it.fromPath) }
                 "Moved $moved files back to where they were."
+            }
+            ActionKind.REPLACED_IN_PLACE -> {
+                val restored = p.replaced.count { r ->
+                    val ok = c.inPlace.restore(Uri.parse(r.uri), java.io.File(r.backupPath))
+                    // Look at the file again on the next scan (motion part, size...).
+                    if (ok) c.db.media().setMotion(r.mediaId, null, null)
+                    ok
+                }
+                "Restored $restored of ${p.replaced.size} files to their original version."
             }
             ActionKind.PLACE_IGNORED -> {
                 val place = c.settings.current().ignoredPlaces.firstOrNull { it.id == p.placeId }

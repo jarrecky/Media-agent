@@ -168,6 +168,21 @@ fun SettingsScreen(onBack: () -> Unit, onOpenCategories: () -> Unit) {
                     "notification a week.",
             ) { v -> update { it.copy(duplicatesEnabled = v) } }
 
+            Section("Motion photos")
+            SwitchSetting(
+                "Suggest removing the video from old motion photos",
+                st.motionEnabled,
+                help = "Motion photos carry a few seconds of video (often 2–4 MB). The photo itself, its date, location " +
+                    "and album stay unchanged. Favourites are protected and stay moving.",
+            ) { v -> update { it.copy(motionEnabled = v) } }
+            if (st.motionEnabled) {
+                SliderSetting(
+                    title = "Older than",
+                    value = st.motionMonths.toFloat(), range = 0f..24f, steps = 23,
+                    display = { "${it.toInt()} months" },
+                ) { v -> update { it.copy(motionMonths = v.toInt()) } }
+            }
+
             Section("Places not suggested")
             if (st.ignoredPlaces.isEmpty()) {
                 Text(

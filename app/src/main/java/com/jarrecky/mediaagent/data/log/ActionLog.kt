@@ -15,6 +15,8 @@ enum class ActionKind {
     ORIGINALS_TRASHED_AFTER_COMPRESSION,
     /** Old videos deleted completely: originals trashed, copies deleted. Undo: restore the originals. */
     DELETED_COMPLETELY,
+    /** Files made smaller in place (motion part removed, recompressed). Undo: write the backups back (consent). */
+    REPLACED_IN_PLACE,
     /** "Don't suggest this place". Undo: suggest it again. */
     PLACE_IGNORED,
     ;
@@ -23,12 +25,20 @@ enum class ActionKind {
     val undoWindowMs: Long?
         get() = when (this) {
             PLACE_IGNORED, MOVED_TO_ALBUM -> null // no time limit
+            REPLACED_IN_PLACE -> BACKUP_DAYS * 24 * 60 * 60 * 1000 // backups are deleted after that
             else -> 30L * 24 * 60 * 60 * 1000
         }
 }
 
 @Serializable
 data class Move(val uri: String, val fromPath: String)
+
+/** A file changed in place and where its original bytes are kept until [ActionKind.undoWindowMs] passes. */
+@Serializable
+data class Replaced(val mediaId: Long, val uri: String, val backupPath: String)
+
+/** Days the originals of files changed in place are kept for undo. */
+const val BACKUP_DAYS = 7L
 
 @Serializable
 data class ActionPayload(
@@ -40,6 +50,8 @@ data class ActionPayload(
     val copies: List<String> = emptyList(),
     /** Compression tasks to mark as undone (media ids). */
     val taskIds: List<Long> = emptyList(),
+    /** For REPLACED_IN_PLACE. */
+    val replaced: List<Replaced> = emptyList(),
     /** For PLACE_IGNORED. */
     val placeId: String? = null,
 )

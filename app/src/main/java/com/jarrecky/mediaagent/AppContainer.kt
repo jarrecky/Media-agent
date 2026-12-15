@@ -7,6 +7,8 @@ import com.jarrecky.mediaagent.platform.MediaActions
 import com.jarrecky.mediaagent.platform.MediaStoreScanner
 import com.jarrecky.mediaagent.platform.PhotoAnalyzer
 import com.jarrecky.mediaagent.platform.PlaceNamer
+import com.jarrecky.mediaagent.platform.InPlaceEditor
+import com.jarrecky.mediaagent.platform.MotionPhotoReader
 import com.jarrecky.mediaagent.platform.ProtectionChecker
 import com.jarrecky.mediaagent.platform.VideoCompressor
 import com.jarrecky.mediaagent.platform.ai.AiAnalyzer
@@ -30,6 +32,7 @@ class AppContainer(context: Context) {
     val placeNamer = PlaceNamer(app)
     val models = ModelManager(app)
     val protection = ProtectionChecker(app, settings, db)
+    val inPlace = InPlaceEditor(app)
     val cleanup = CleanupSources(db, settings, protection)
     val photoAnalyzer = PhotoAnalyzer(app)
     val fingerprinter = VideoFingerprinter(app, models, photoAnalyzer)
@@ -41,5 +44,7 @@ class AppContainer(context: Context) {
         protection = protection,
         cleanup = cleanup,
         codes = CodeDetector(),
+        motion = MotionPhotoReader(app),
+        inPlace = inPlace,
     )
 }
