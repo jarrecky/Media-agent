@@ -35,7 +35,7 @@ data class Move(val uri: String, val fromPath: String)
 
 /** A file changed in place and where its original bytes are kept until [ActionKind.undoWindowMs] passes. */
 @Serializable
-data class Replaced(val mediaId: Long, val uri: String, val backupPath: String)
+data class Replaced(val mediaId: Long, val uri: String, val backupPath: String, val rule: String = "")
 
 /** Days the originals of files changed in place are kept for undo. */
 const val BACKUP_DAYS = 7L

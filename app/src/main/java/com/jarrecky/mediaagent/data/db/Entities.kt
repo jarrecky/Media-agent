@@ -51,6 +51,8 @@ data class MediaEntity(
     val hasMotion: Boolean? = null,
     /** Size of the appended video, i.e. what removing it saves. */
     val motionBytes: Long? = null,
+    /** Already recompressed by the old-photos rule; never suggested again. */
+    @ColumnInfo(defaultValue = "0") val slimmed: Boolean = false,
 )
 
 /** A compression level the user applied to a video: the examples the app learns from. */

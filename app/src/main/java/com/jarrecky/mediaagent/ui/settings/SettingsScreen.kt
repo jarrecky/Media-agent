@@ -52,6 +52,7 @@ import com.jarrecky.mediaagent.platform.ai.ModelStatus
 import com.jarrecky.mediaagent.ui.formatBytes
 import com.jarrecky.mediaagent.domain.HomeDetector
 import com.jarrecky.mediaagent.domain.compression.VideoAction
+import com.jarrecky.mediaagent.domain.compression.PhotoLevel
 import com.jarrecky.mediaagent.ui.label
 import com.jarrecky.mediaagent.work.WorkScheduler
 import kotlinx.coroutines.Dispatchers
@@ -181,6 +182,23 @@ fun SettingsScreen(onBack: () -> Unit, onOpenCategories: () -> Unit) {
                     value = st.motionMonths.toFloat(), range = 0f..24f, steps = 23,
                     display = { "${it.toInt()} months" },
                 ) { v -> update { it.copy(motionMonths = v.toInt()) } }
+            }
+
+            Section("Old photos")
+            SwitchSetting(
+                "Compress old photos",
+                st.photosEnabled,
+                help = "Big JPEG photos are recompressed in place: same file, name, album, date and location. " +
+                    "Unlike the other cleanups this lowers quality a little, so it's off until you turn it on. " +
+                    "Nothing happens before you review the photos; History can undo for 7 days.",
+            ) { v -> update { it.copy(photosEnabled = v) } }
+            if (st.photosEnabled) {
+                SliderSetting(
+                    title = "Older than",
+                    value = st.photoMonths.toFloat(), range = 3f..60f, steps = 56,
+                    display = { "${it.toInt()} months" },
+                ) { v -> update { it.copy(photoMonths = v.toInt()) } }
+                PhotoLevelSetting(st.photoLevel) { v -> update { it.copy(photoLevel = v) } }
             }
 
             Section("Places not suggested")
@@ -318,6 +336,30 @@ fun SettingsScreen(onBack: () -> Unit, onOpenCategories: () -> Unit) {
     }
 
     if (choosingHome) HomePicker(onDismiss = { choosingHome = false })
+}
+
+@Composable
+private fun PhotoLevelSetting(current: PhotoLevel, onChange: (PhotoLevel) -> Unit) {
+    Column {
+        Text("Compression", style = MaterialTheme.typography.bodyLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            PhotoLevel.entries.forEach { level ->
+                androidx.compose.material3.FilterChip(
+                    selected = level == current,
+                    onClick = { onChange(level) },
+                    label = { Text(level.name.lowercase().replaceFirstChar { it.uppercase() }) },
+                )
+            }
+        }
+        Text(
+            when (current) {
+                PhotoLevel.LIGHT -> "JPEG quality 90, up to 24 MP. Hardly visible; saves least."
+                PhotoLevel.MEDIUM -> "JPEG quality 82, up to 16 MP. Fine for viewing and printing; typically halves the size."
+                PhotoLevel.HIGH -> "JPEG quality 75, up to 8 MP. Fine on a phone screen; saves most."
+            },
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
 }
 
 @Composable

@@ -15,7 +15,7 @@ import androidx.room.withTransaction
         VideoCategoryEntity::class, CategoryExampleEntity::class, ActionLogEntity::class,
         ReviewDecisionEntity::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
@@ -27,6 +27,7 @@ import androidx.room.withTransaction
         AutoMigration(from = 7, to = 8),
         AutoMigration(from = 8, to = 9),
         AutoMigration(from = 9, to = 10),
+        AutoMigration(from = 10, to = 11),
     ],
 )
 abstract class AppDatabase : RoomDatabase() {

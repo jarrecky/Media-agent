@@ -21,4 +21,7 @@ enum class CleanupRule(val title: String, val action: CleanupAction = CleanupAct
 
     /** Old motion photos: remove the short video, keep the photo. */
     MOTION_PHOTOS("Motion photos", CleanupAction.SLIM),
+
+    /** Old photos recompressed in place (same file, date and location). */
+    OLD_PHOTOS("Old photos", CleanupAction.SLIM),
 }

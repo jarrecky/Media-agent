@@ -92,6 +92,22 @@ interface MediaDao {
     @Query("UPDATE media SET hasMotion = :hasMotion, motionBytes = :motionBytes WHERE id = :id")
     suspend fun setMotion(id: Long, hasMotion: Boolean?, motionBytes: Long?)
 
+    /**
+     * Big JPEGs taken before [cutoff], largest first: not motion photos (their own rule goes
+     * first), not recompressed before, not kept by the user, not in events waiting for review.
+     */
+    @Query(
+        "SELECT * FROM media WHERE isVideo = 0 AND generated = 0 AND mimeType = 'image/jpeg' AND slimmed = 0 " +
+            "AND hasMotion = 0 AND takenAt < :cutoff AND sizeBytes > :minBytes " +
+            "AND id NOT IN (SELECT mediaId FROM review_decisions WHERE rule = 'OLD_PHOTOS') " +
+            "AND (eventId IS NULL OR eventId NOT IN (SELECT id FROM events WHERE status IN ('NEEDS_REVIEW', 'ANALYZING'))) " +
+            "ORDER BY sizeBytes DESC LIMIT :limit",
+    )
+    suspend fun oldPhotoCandidates(cutoff: Long, minBytes: Long, limit: Int): List<MediaEntity>
+
+    @Query("UPDATE media SET slimmed = :slimmed WHERE id = :id")
+    suspend fun setSlimmed(id: Long, slimmed: Boolean)
+
     @Query("UPDATE media SET sizeBytes = :sizeBytes WHERE id = :id")
     suspend fun setSize(id: Long, sizeBytes: Long)
 

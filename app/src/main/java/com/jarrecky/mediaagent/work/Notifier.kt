@@ -111,6 +111,7 @@ class Notifier(private val context: Context) {
             CleanupRule.TEMPORARY -> "$count temporary ${plural(count, "photo")} can go"
             CleanupRule.DUPLICATES -> "$count duplicate ${plural(count, "photo")} found"
             CleanupRule.MOTION_PHOTOS -> "$count old motion ${plural(count, "photo")} could be slimmed"
+            CleanupRule.OLD_PHOTOS -> "$count old ${plural(count, "photo")} could take less space"
         }
         val text = "${formatBytes(bytes)} could be freed. Tap to check them; nothing is removed without you."
         val notification = NotificationCompat.Builder(context, CHANNEL_REVIEW)

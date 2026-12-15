@@ -162,3 +162,28 @@ Each branch builds on the previous one (stacked), in this order:
 - Database v10 adds media.hasMotion and media.motionBytes.
 - Not tested on real Samsung/Pixel motion photos here: the parser is unit-tested on synthetic
   files in both formats. Check a few slimmed photos on the phone before relying on it.
+
+## claude/photo-compression — compress old photos in place (proposal 7)
+
+- **Off by default** (Settings → Old photos): unlike the other cleanups it lowers quality.
+- JPEG only (HEIF is already efficient). Re-encoded to JPEG in place: same file, name, album,
+  date taken and favourite flag, so the photo stays where it was in every gallery. No HEIF
+  conversion, since the file name and type must stay the same.
+- Levels: Light (quality 90, max 24 MP), Medium (82, max 16 MP, default), High (75, max 8 MP).
+  The megapixel caps also keep decoding within the phone's memory (a 50 MP photo would need
+  ~200 MB). Photos are only scaled down when above the cap, with the same proportions.
+- All EXIF tags Android knows are copied (date, GPS, camera, orientation, XMP...); only the
+  pixel dimensions are updated. Pixels aren't rotated, so the orientation tag stays right.
+- Candidates: JPEGs older than 24 months (3–60), larger than 1.5 MB, already checked as not
+  being motion photos (that rule goes first), not protected, not compressed before, not kept
+  by the user, not in events waiting for review, and estimated to shrink by at least 20%.
+  Up to 50 per visit, largest first. Savings shown are estimates; the actual total is reported
+  after Apply.
+- Same safety as motion photos: original read with GPS, private backup, checks (readable,
+  same proportions, same date taken, same GPS, smaller), then written in place; undo from
+  History for 7 days; backups deleted after that.
+- Undoing an in-place change (this or motion photos) stops that rule from suggesting the photo
+  again.
+- Database v11 adds media.slimmed.
+- The re-encoding runs only on a device; it is not covered by unit tests here (only the levels
+  and estimates are). Try it on a few photos first and compare them in the gallery.

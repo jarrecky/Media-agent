@@ -13,6 +13,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.jarrecky.mediaagent.domain.LatLon
 import com.jarrecky.mediaagent.domain.compression.VideoAction
+import com.jarrecky.mediaagent.domain.compression.PhotoLevel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -67,6 +68,10 @@ data class UserSettings(
     /** Suggest removing the video part of motion photos older than [motionMonths]. */
     val motionEnabled: Boolean = true,
     val motionMonths: Int = 3,
+    /** Recompress old photos in place. Off by default: unlike the other rules it lowers quality. */
+    val photosEnabled: Boolean = false,
+    val photoMonths: Int = 24,
+    val photoLevel: PhotoLevel = PhotoLevel.MEDIUM,
 )
 
 @Serializable
@@ -93,6 +98,7 @@ data class ScanState(
     val temporaryNotifiedAt: Long = 0,
     val duplicatesNotifiedAt: Long = 0,
     val motionNotifiedAt: Long = 0,
+    val photosNotifiedAt: Long = 0,
 )
 
 class SettingsRepository(private val context: Context) {
@@ -133,6 +139,10 @@ class SettingsRepository(private val context: Context) {
         val motionEnabled = booleanPreferencesKey("motion_enabled")
         val motionMonths = intPreferencesKey("motion_months")
         val motionNotifiedAt = longPreferencesKey("scan_motion_notified_at")
+        val photosEnabled = booleanPreferencesKey("photos_enabled")
+        val photoMonths = intPreferencesKey("photo_months")
+        val photoLevel = stringPreferencesKey("photo_level")
+        val photosNotifiedAt = longPreferencesKey("scan_photos_notified_at")
         val screenshotsNotifiedAt = longPreferencesKey("scan_screenshots_notified_at")
 
         val forwardAdded = longPreferencesKey("scan_forward_added")
@@ -163,6 +173,7 @@ class SettingsRepository(private val context: Context) {
             temporaryNotifiedAt = p[K.temporaryNotifiedAt] ?: 0,
             duplicatesNotifiedAt = p[K.duplicatesNotifiedAt] ?: 0,
             motionNotifiedAt = p[K.motionNotifiedAt] ?: 0,
+            photosNotifiedAt = p[K.photosNotifiedAt] ?: 0,
         )
     }
 
@@ -203,6 +214,9 @@ class SettingsRepository(private val context: Context) {
             p[K.duplicatesEnabled] = s.duplicatesEnabled
             p[K.motionEnabled] = s.motionEnabled
             p[K.motionMonths] = s.motionMonths
+            p[K.photosEnabled] = s.photosEnabled
+            p[K.photoMonths] = s.photoMonths
+            p[K.photoLevel] = s.photoLevel.name
         }
     }
 
@@ -223,6 +237,7 @@ class SettingsRepository(private val context: Context) {
             temporaryNotifiedAt = p[K.temporaryNotifiedAt] ?: 0,
             duplicatesNotifiedAt = p[K.duplicatesNotifiedAt] ?: 0,
             motionNotifiedAt = p[K.motionNotifiedAt] ?: 0,
+            photosNotifiedAt = p[K.photosNotifiedAt] ?: 0,
                 ),
             )
             p[K.forwardAdded] = s.forwardAddedSec
@@ -238,6 +253,7 @@ class SettingsRepository(private val context: Context) {
             p[K.temporaryNotifiedAt] = s.temporaryNotifiedAt
             p[K.duplicatesNotifiedAt] = s.duplicatesNotifiedAt
             p[K.motionNotifiedAt] = s.motionNotifiedAt
+            p[K.photosNotifiedAt] = s.photosNotifiedAt
         }
     }
 
@@ -278,6 +294,9 @@ class SettingsRepository(private val context: Context) {
             duplicatesEnabled = p[K.duplicatesEnabled] ?: true,
             motionEnabled = p[K.motionEnabled] ?: true,
             motionMonths = p[K.motionMonths] ?: 3,
+            photosEnabled = p[K.photosEnabled] ?: false,
+            photoMonths = p[K.photoMonths] ?: 24,
+            photoLevel = p[K.photoLevel]?.let { runCatching { PhotoLevel.valueOf(it) }.getOrNull() } ?: PhotoLevel.MEDIUM,
         )
     }
 

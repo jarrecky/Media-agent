@@ -5,6 +5,7 @@ import com.jarrecky.mediaagent.data.db.MediaEntity
 import com.jarrecky.mediaagent.data.settings.SettingsRepository
 import com.jarrecky.mediaagent.domain.cleanup.CleanupRule
 import com.jarrecky.mediaagent.domain.cleanup.LibraryDuplicates
+import com.jarrecky.mediaagent.domain.compression.PhotoLevel
 import com.jarrecky.mediaagent.platform.ProtectionChecker
 
 /** A group of files on a cleanup screen; [preselected] ones start marked for removal. */
@@ -30,6 +31,28 @@ class CleanupSources(
         CleanupRule.TEMPORARY -> temporary(now)
         CleanupRule.DUPLICATES -> duplicates()
         CleanupRule.MOTION_PHOTOS -> motionPhotos(now)
+        CleanupRule.OLD_PHOTOS -> oldPhotos(now)
+    }
+
+    /** The biggest old JPEGs worth recompressing, [MAX_OLD_PHOTOS] per visit. */
+    private suspend fun oldPhotos(now: Long): List<CleanupSection> {
+        val s = settings.current()
+        if (!s.photosEnabled) return emptyList()
+        val cutoff = java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.systemDefault())
+            .minusMonths(s.photoMonths.toLong()).toInstant().toEpochMilli()
+        val level = s.photoLevel
+        val items = unprotected(db.media().oldPhotoCandidates(cutoff, MIN_PHOTO_BYTES, MAX_OLD_PHOTOS * 3))
+            .filter { PhotoLevel.worthIt(it.sizeBytes, it.width, it.height, level) }
+            .take(MAX_OLD_PHOTOS)
+        return listOfNotNull(
+            CleanupSection(
+                "Photos older than ${s.photoMonths} months · ${level.name.lowercase()} compression",
+                "Recompressed in place: same file, name, album, date and location. Savings are estimates. " +
+                    "Tap a photo to look at it first. You can undo for ${com.jarrecky.mediaagent.data.log.BACKUP_DAYS} days in History.",
+                items, preselected = true,
+                savings = { (it.sizeBytes - level.estimateBytes(it.width, it.height)).coerceAtLeast(0) },
+            ).takeIf { items.isNotEmpty() },
+        )
     }
 
     private suspend fun motionPhotos(now: Long): List<CleanupSection> {
@@ -126,5 +149,7 @@ class CleanupSources(
     companion object {
         private const val DAY = 24 * 60 * 60 * 1000L
         private const val MAX_DUPLICATE_GROUPS = 50
+        private const val MAX_OLD_PHOTOS = 50
+        private const val MIN_PHOTO_BYTES = 1_500_000L
     }
 }

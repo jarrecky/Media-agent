@@ -53,7 +53,16 @@ class UndoManager(private val c: AppContainer) {
                 val restored = p.replaced.count { r ->
                     val ok = c.inPlace.restore(Uri.parse(r.uri), java.io.File(r.backupPath))
                     // Look at the file again on the next scan (motion part, size...).
-                    if (ok) c.db.media().setMotion(r.mediaId, null, null)
+                    if (ok) {
+                        c.db.media().setMotion(r.mediaId, null, null)
+                        c.db.media().setSlimmed(r.mediaId, false)
+                        // The user wanted the original back: the same rule shouldn't suggest it again.
+                        if (r.rule.isNotEmpty()) {
+                            c.db.reviewDecisions().upsert(
+                                listOf(com.jarrecky.mediaagent.data.db.ReviewDecisionEntity(r.mediaId, r.rule, "KEEP", System.currentTimeMillis())),
+                            )
+                        }
+                    }
                     ok
                 }
                 "Restored $restored of ${p.replaced.size} files to their original version."

@@ -119,6 +119,7 @@ class ScanEngine(
         val temporaryDone = screenshotsDone && prepareTemporary(now, deadline)
         val duplicatesDone = temporaryDone && prepareDuplicates(now, deadline)
         val motionDone = duplicatesDone && prepareMotionPhotos(now, deadline)
+        notifyOldPhotos(now)
         inPlace?.deleteOldBackups(now)
         val finished = analysed && oldVideosDone && screenshotsDone && temporaryDone && duplicatesDone && motionDone
         report(ScanProgress(ScanPhase.FINISHING))
@@ -508,6 +509,17 @@ class ScanEngine(
             }
         }
         return true
+    }
+
+    /** Old photos need no preparation (estimates are computed on the screen); just notify weekly. */
+    private suspend fun notifyOldPhotos(now: Long) {
+        val sources = cleanup ?: return
+        if (!settings.current().photosEnabled) return
+        if (now - settings.currentScanState().photosNotifiedAt < 7 * DAY) return
+        val (count, bytes) = sources.suggested(CleanupRule.OLD_PHOTOS, now)
+        if (count > 0 && notifier.notifyCleanup(CleanupRule.OLD_PHOTOS, count, bytes)) {
+            settings.updateScanState { it.copy(photosNotifiedAt = now) }
+        }
     }
 
     private suspend fun applySuggestions(eventId: Long) {

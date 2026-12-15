@@ -123,6 +123,7 @@ fun CleanupRuleScreen(rule: CleanupRule, onBack: () -> Unit) {
 
     // "Make smaller in place": needs write access first, then edits each file with a backup.
     val slim = rule.action == CleanupAction.SLIM
+    var progress by remember { mutableStateOf("") }
     val writeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         val chosen = pendingRemoval
         if (result.resultCode != Activity.RESULT_OK) {
@@ -130,17 +131,19 @@ fun CleanupRuleScreen(rule: CleanupRule, onBack: () -> Unit) {
             return@rememberLauncherForActivityResult
         }
         scope.launch {
-            val transform = SlimTransforms.forRule(rule) ?: return@launch
+            val transform = SlimTransforms.forRule(rule, c.settings.current().photoLevel, context.cacheDir) ?: return@launch
             val done = mutableListOf<Replaced>()
             var saved = 0L
             withContext(Dispatchers.IO) {
-                for (m in chosen) {
-                    when (val outcome = c.inPlace.edit(Uri.parse(m.uri), m.id, transform)) {
+                for ((i, m) in chosen.withIndex()) {
+                    progress = "${i + 1} / ${chosen.size}"
+                    when (val outcome = c.inPlace.edit(Uri.parse(m.uri), m.id, allowResize = rule == CleanupRule.OLD_PHOTOS, transform = transform)) {
                         is InPlaceEditor.Outcome.Done -> {
-                            done += Replaced(m.id, m.uri, outcome.backup.absolutePath)
+                            done += Replaced(m.id, m.uri, outcome.backup.absolutePath, rule.name)
                             saved += m.sizeBytes - outcome.newSize
                             c.db.media().setSize(m.id, outcome.newSize)
-                            c.db.media().setMotion(m.id, false, null)
+                            if (rule == CleanupRule.MOTION_PHOTOS) c.db.media().setMotion(m.id, false, null)
+                            if (rule == CleanupRule.OLD_PHOTOS) c.db.media().setSlimmed(m.id, true)
                         }
                         // Not changed (e.g. not really smaller): don't suggest it again.
                         is InPlaceEditor.Outcome.Skipped ->
@@ -199,7 +202,7 @@ fun CleanupRuleScreen(rule: CleanupRule, onBack: () -> Unit) {
                         val savings = sections.orEmpty().sumOf { s -> s.items.filter { it.id in marked }.sumOf { s.savings(it) } }
                         Text(
                             when {
-                                applying && slim -> "Working…"
+                                applying && slim -> "Working… $progress"
                                 toRemove.isEmpty() -> "Keep all"
                                 slim -> "Slim ${toRemove.size} (saves ${formatBytes(savings)}), keep the rest"
                                 else -> "Remove ${toRemove.size} (${formatBytes(savings)}), keep the rest"

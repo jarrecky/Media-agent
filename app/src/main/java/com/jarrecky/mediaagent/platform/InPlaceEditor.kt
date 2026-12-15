@@ -28,7 +28,8 @@ class InPlaceEditor(private val context: Context) {
 
     private val backupDir get() = File(context.filesDir, "backups").apply { mkdirs() }
 
-    fun edit(uri: Uri, mediaId: Long, transform: (ByteArray) -> ByteArray?): Outcome {
+    /** @param allowResize the new version may have fewer pixels (same proportions), e.g. recompression. */
+    fun edit(uri: Uri, mediaId: Long, allowResize: Boolean = false, transform: (ByteArray) -> ByteArray?): Outcome {
         val resolver = context.contentResolver
         val original = try {
             resolver.openInputStream(MediaStore.setRequireOriginal(uri))?.use { it.readBytes() }
@@ -38,7 +39,7 @@ class InPlaceEditor(private val context: Context) {
 
         val result = transform(original) ?: return Outcome.Skipped("nothing to change")
         if (result.size >= original.size) return Outcome.Skipped("wouldn't be smaller")
-        check(original, result)?.let { return Outcome.Skipped(it) }
+        check(original, result, allowResize)?.let { return Outcome.Skipped(it) }
 
         val backup = File(backupDir, "$mediaId-${System.currentTimeMillis()}.jpg")
         backup.writeBytes(original)
@@ -72,10 +73,15 @@ class InPlaceEditor(private val context: Context) {
     }
 
     /** Null when the new version is a faithful, smaller copy of the picture; otherwise what's wrong. */
-    private fun check(original: ByteArray, result: ByteArray): String? {
+    private fun check(original: ByteArray, result: ByteArray, allowResize: Boolean): String? {
         val a = bounds(original)
         val b = bounds(result) ?: return "the new version isn't a readable picture"
-        if (a != null && a != b) return "picture size changed"
+        if (a != null && a != b) {
+            if (!allowResize) return "picture size changed"
+            val ra = a.first.toDouble() / a.second
+            val rb = b.first.toDouble() / b.second
+            if (abs(ra - rb) / ra > 0.01) return "picture proportions changed"
+        }
         val ea = runCatching { ExifInterface(ByteArrayInputStream(original)) }.getOrNull()
         val eb = runCatching { ExifInterface(ByteArrayInputStream(result)) }.getOrNull() ?: return "photo information unreadable"
         if (ea != null) {
