@@ -143,6 +143,22 @@ fun SettingsScreen(onBack: () -> Unit, onOpenCategories: () -> Unit) {
                 ) { v -> update { it.copy(screenshotDays = v.toInt()) } }
             }
 
+            Section("Temporary photos")
+            SwitchSetting(
+                "Suggest removing temporary photos",
+                st.temporaryEnabled,
+                help = "Photos taken only to remember something: parking spots, price tags, timetables, whiteboards " +
+                    "(recognised by smart detection), and photos you mark yourself with Share → \"Temporary (Media Agent)\". " +
+                    "Receipts and documents are never treated as temporary.",
+            ) { v -> update { it.copy(temporaryEnabled = v) } }
+            if (st.temporaryEnabled) {
+                SliderSetting(
+                    title = "Ask after",
+                    value = st.temporaryDays.toFloat(), range = 1f..60f, steps = 0,
+                    display = { "${it.toInt()} days" },
+                ) { v -> update { it.copy(temporaryDays = v.toInt()) } }
+            }
+
             Section("Places not suggested")
             if (st.ignoredPlaces.isEmpty()) {
                 Text(

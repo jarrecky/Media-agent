@@ -112,7 +112,8 @@ class ScanEngine(
         val analysed = analyzePending(deadline)
         val oldVideosDone = analysed && applyAgeRule(now, deadline)
         val screenshotsDone = oldVideosDone && prepareScreenshots(now, deadline)
-        val finished = analysed && oldVideosDone && screenshotsDone
+        val temporaryDone = screenshotsDone && prepareTemporary(now, deadline)
+        val finished = analysed && oldVideosDone && screenshotsDone && temporaryDone
         report(ScanProgress(ScanPhase.FINISHING))
         notifyPending(now)
         return finished
@@ -406,6 +407,44 @@ class ScanEngine(
         return true
     }
 
+    /**
+     * Checks recent photos (last 90 days) for "taken only for a moment" with SigLIP, then, at
+     * most once a day, tells the user about temporary photos whose time is up.
+     */
+    private suspend fun prepareTemporary(now: Long, deadline: Long): Boolean {
+        val s = settings.current()
+        val sources = cleanup ?: return true
+        if (!s.temporaryEnabled) return true
+        if (s.aiEnabled && models.isReady(AiModel.SIGLIP_VISION)) {
+            val unchecked = db.media().temporaryUnchecked(now - 90 * DAY)
+            if (unchecked.isNotEmpty()) {
+                val ai = aiFactory()
+                try {
+                    for (m in unchecked) {
+                        if (System.currentTimeMillis() > deadline) return false
+                        val bitmap = analyzer.loadThumbnail(Uri.parse(m.uri)) ?: continue
+                        try {
+                            val p = ai.temporaryProbability(bitmap) ?: continue
+                            db.media().setTemporary(m.id, p >= TEMPORARY_THRESHOLD)
+                        } finally {
+                            bitmap.recycle()
+                        }
+                    }
+                } finally {
+                    ai.close()
+                }
+            }
+        }
+        val state = settings.currentScanState()
+        if (now - state.temporaryNotifiedAt >= DAY) {
+            val (count, bytes) = sources.suggested(CleanupRule.TEMPORARY, now)
+            if (count > 0 && notifier.notifyCleanup(CleanupRule.TEMPORARY, count, bytes)) {
+                settings.updateScanState { it.copy(temporaryNotifiedAt = now) }
+            }
+        }
+        return true
+    }
+
     private suspend fun applySuggestions(eventId: Long) {
         val photos = db.media().forEvent(eventId).filter { !it.isVideo && !it.generated && it.sharpness != null }
         val issues = SuggestionEngine.suggest(
@@ -447,6 +486,8 @@ class ScanEngine(
         /** Bump to rename pending events after a change in how places are named. */
         private const val PLACE_NAMES_VERSION = 3
         private const val DAY = 24 * 60 * 60 * 1000L
+        /** Measured on test images: temporary-looking photos 0.86–1.0, ordinary photos ≤ 0.44. */
+        private const val TEMPORARY_THRESHOLD = 0.8f
     }
 }
 

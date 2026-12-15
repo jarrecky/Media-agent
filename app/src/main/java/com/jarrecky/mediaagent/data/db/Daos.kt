@@ -42,6 +42,32 @@ interface MediaDao {
     )
     suspend fun screenshotCandidates(cutoff: Long): List<MediaEntity>
 
+    /** Recent photos not yet checked for "taken only for a moment" (screenshots have their own rule). */
+    @Query(
+        "SELECT * FROM media WHERE isVideo = 0 AND generated = 0 AND temporary IS NULL AND takenAt >= :since " +
+            "AND displayName NOT LIKE 'Screenshot%' ORDER BY takenAt DESC",
+    )
+    suspend fun temporaryUnchecked(since: Long): List<MediaEntity>
+
+    @Query("UPDATE media SET temporary = :temporary WHERE id = :id")
+    suspend fun setTemporary(id: Long, temporary: Boolean)
+
+    /**
+     * Temporary photos (detected, or marked by the user via Share) whose time is up: taken, or
+     * marked, before [cutoff]. Kept ones, screenshots and photos in events waiting for review
+     * are left out.
+     */
+    @Query(
+        "SELECT m.* FROM media m LEFT JOIN review_decisions d ON d.mediaId = m.id AND d.rule = 'TEMPORARY' AND d.decision = 'MARKED' " +
+            "WHERE m.isVideo = 0 AND m.generated = 0 AND (m.temporary = 1 OR d.mediaId IS NOT NULL) " +
+            "AND MAX(m.takenAt, COALESCE(d.decidedAt, 0)) < :cutoff " +
+            "AND m.id NOT IN (SELECT mediaId FROM review_decisions WHERE rule = 'TEMPORARY' AND decision = 'KEEP') " +
+            "AND m.displayName NOT LIKE 'Screenshot%' " +
+            "AND (m.eventId IS NULL OR m.eventId NOT IN (SELECT id FROM events WHERE status IN ('NEEDS_REVIEW', 'ANALYZING'))) " +
+            "ORDER BY m.takenAt",
+    )
+    suspend fun temporaryCandidates(cutoff: Long): List<MediaEntity>
+
     @Query("UPDATE media SET hasCode = :hasCode WHERE id = :id")
     suspend fun setHasCode(id: Long, hasCode: Boolean)
 

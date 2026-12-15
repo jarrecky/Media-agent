@@ -4,4 +4,7 @@ package com.jarrecky.mediaagent.domain.cleanup
 enum class CleanupRule(val title: String) {
     /** Screenshots older than N days. */
     SCREENSHOTS("Old screenshots"),
+
+    /** Photos taken only to remember something (parking spot, price tag...), after N days. */
+    TEMPORARY("Temporary photos"),
 }

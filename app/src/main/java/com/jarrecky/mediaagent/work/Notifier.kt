@@ -108,6 +108,7 @@ class Notifier(private val context: Context) {
     fun notifyCleanup(rule: CleanupRule, count: Int, bytes: Long): Boolean {
         val title = when (rule) {
             CleanupRule.SCREENSHOTS -> "$count old ${plural(count, "screenshot")} to review"
+            CleanupRule.TEMPORARY -> "$count temporary ${plural(count, "photo")} can go"
         }
         val text = "${formatBytes(bytes)} could be freed. Tap to check them; nothing is removed without you."
         val notification = NotificationCompat.Builder(context, CHANNEL_REVIEW)

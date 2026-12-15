@@ -93,3 +93,22 @@ Each branch builds on the previous one (stacked), in this order:
   review" channel, only when there is something to remove.
 - Protected files are never shown.
 - Not covered by unit tests (database queries and screens); needs checking on the phone.
+
+## claude/temporary-photos — temporary photos (proposal 10)
+
+- Detected with SigLIP (needs smart detection): new label group "temporary" (parking spot or
+  level sign, price tag, products on a shelf, departure board or timetable, whiteboard, photo
+  of a computer screen, label or serial number) against ordinary photos. Threshold 0.8. On
+  rough test images temporary-looking ones scored 0.86–1.0 and ordinary photos ≤ 0.44; real
+  photos will need tuning.
+- Receipts and documents are never temporary (a receipt may be needed for a warranty): if
+  the content label says "document", the photo is skipped.
+- Only photos from the last 90 days are checked, so the first run doesn't analyse the whole
+  library. Screenshots are left to their own rule.
+- Marking by hand: from any gallery, Share → "Temporary (Media Agent)". Works for photos on the
+  phone; photos shared from a cloud app can't be mapped to a file and get a message.
+- Expiry: 7 days (1–60) after the photo was taken or marked, whichever is later. Then the
+  photos appear on the cleanup review screen, pre-marked, and a notification comes at most
+  once a day.
+- Protected files and photos in events waiting for review are left out. "Keep" is remembered.
+- Database v9 adds media.temporary.

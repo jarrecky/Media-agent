@@ -26,7 +26,7 @@ class ZeroShotTest {
 
     @Test
     fun `label file has all groups`() {
-        assertEquals(setOf("content", "quality"), labels.groups.keys)
+        assertEquals(setOf("content", "quality", "temporary"), labels.groups.keys)
         assertTrue(labels.groups.values.flatten().all { it.embedding.size == 768 })
     }
 
@@ -46,6 +46,12 @@ class ZeroShotTest {
     @Test
     fun `probabilities in a group sum to one`() {
         assertEquals(1f, labels.classify("content", images.getValue("car.jpg")).values.sum(), 1e-4f)
+    }
+
+    @Test
+    fun `ordinary photos are not temporary`() {
+        val p = labels.classify("temporary", images.getValue("car.jpg")).getValue("TEMPORARY")
+        assertTrue("car=$p", p < 0.5f)
     }
 
     @Test

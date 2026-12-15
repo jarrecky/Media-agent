@@ -60,6 +60,29 @@ GROUPS = {
         "BLURRY": ["a blurry photo", "an out of focus photo", "a photo with motion blur"],
         "SHARP": ["a sharp photo", "a photo in focus", "a high quality photo"],
     },
+    # Photos taken only to remember something for a moment (proposal "temporary photos").
+    "temporary": {
+        "TEMPORARY": [
+            "a photo of a parking space number or a parking garage level sign",
+            "a photo of a price tag in a shop",
+            "a photo of products on a shop shelf",
+            "a photo of a departure board or a bus timetable",
+            "a photo of a whiteboard with notes",
+            "a photo of a computer screen taken with a phone",
+            "a photo of a label or a serial number on a device",
+        ],
+        "KEEP": [
+            "a photo of people",
+            "a selfie",
+            "a photo of people dancing",
+            "a photo of a landscape",
+            "a photo of a city street or a building",
+            "a photo of food or drinks",
+            "a photo of an animal",
+            "a photo of a room or a venue",
+            "a photo of a car",
+        ],
+    },
 }
 
 

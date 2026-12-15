@@ -87,6 +87,18 @@ class AiAnalyzer(private val context: Context, models: ModelManager) : Closeable
     }
 
     /**
+     * Probability (0..1) that a photo was taken only to remember something for a moment
+     * (parking level, price tag, timetable, whiteboard...). Photos that look like documents or
+     * receipts count as 0: they may be needed later (warranty, records). Null without SigLIP.
+     */
+    fun temporaryProbability(bitmap: Bitmap): Float? {
+        val v = siglipEmbedding(bitmap) ?: return null
+        val l = labels ?: return null
+        if (l.top("content", v, minProbability = 0.7f) == "DOCUMENT") return 0f
+        return l.classify("temporary", v)["TEMPORARY"]
+    }
+
+    /**
      * The video's SigLIP fingerprint: the average of a few frames spread over it. No labels are
      * attached; the app compares it with videos the user already chose a level for.
      */

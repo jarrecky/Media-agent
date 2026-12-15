@@ -59,6 +59,9 @@ data class UserSettings(
     /** Suggest removing screenshots older than [screenshotDays]. */
     val screenshotsEnabled: Boolean = true,
     val screenshotDays: Int = 30,
+    /** Suggest removing temporary photos [temporaryDays] after they were taken or marked. */
+    val temporaryEnabled: Boolean = true,
+    val temporaryDays: Int = 7,
 )
 
 @Serializable
@@ -82,6 +85,7 @@ data class ScanState(
     val compressedDatesRepaired: Boolean = false,
     /** Last "screenshots to review" notification. */
     val screenshotsNotifiedAt: Long = 0,
+    val temporaryNotifiedAt: Long = 0,
 )
 
 class SettingsRepository(private val context: Context) {
@@ -114,6 +118,9 @@ class SettingsRepository(private val context: Context) {
         val protectedCategories = stringSetPreferencesKey("protected_categories")
         val screenshotsEnabled = booleanPreferencesKey("screenshots_enabled")
         val screenshotDays = intPreferencesKey("screenshot_days")
+        val temporaryEnabled = booleanPreferencesKey("temporary_enabled")
+        val temporaryDays = intPreferencesKey("temporary_days")
+        val temporaryNotifiedAt = longPreferencesKey("scan_temporary_notified_at")
         val screenshotsNotifiedAt = longPreferencesKey("scan_screenshots_notified_at")
 
         val forwardAdded = longPreferencesKey("scan_forward_added")
@@ -141,6 +148,7 @@ class SettingsRepository(private val context: Context) {
             placeNamesVersion = p[K.placeNamesVersion] ?: 0,
             compressedDatesRepaired = p[K.compressedDatesRepaired] ?: false,
             screenshotsNotifiedAt = p[K.screenshotsNotifiedAt] ?: 0,
+            temporaryNotifiedAt = p[K.temporaryNotifiedAt] ?: 0,
         )
     }
 
@@ -176,6 +184,8 @@ class SettingsRepository(private val context: Context) {
             p[K.protectedCategories] = s.protectedCategoryIds.map { it.toString() }.toSet()
             p[K.screenshotsEnabled] = s.screenshotsEnabled
             p[K.screenshotDays] = s.screenshotDays
+            p[K.temporaryEnabled] = s.temporaryEnabled
+            p[K.temporaryDays] = s.temporaryDays
         }
     }
 
@@ -193,6 +203,7 @@ class SettingsRepository(private val context: Context) {
                     placeNamesVersion = p[K.placeNamesVersion] ?: 0,
                     compressedDatesRepaired = p[K.compressedDatesRepaired] ?: false,
             screenshotsNotifiedAt = p[K.screenshotsNotifiedAt] ?: 0,
+            temporaryNotifiedAt = p[K.temporaryNotifiedAt] ?: 0,
                 ),
             )
             p[K.forwardAdded] = s.forwardAddedSec
@@ -205,6 +216,7 @@ class SettingsRepository(private val context: Context) {
             p[K.placeNamesVersion] = s.placeNamesVersion
             p[K.compressedDatesRepaired] = s.compressedDatesRepaired
             p[K.screenshotsNotifiedAt] = s.screenshotsNotifiedAt
+            p[K.temporaryNotifiedAt] = s.temporaryNotifiedAt
         }
     }
 
@@ -240,6 +252,8 @@ class SettingsRepository(private val context: Context) {
             protectedCategoryIds = p[K.protectedCategories]?.mapNotNull { it.toLongOrNull() }?.toSet() ?: emptySet(),
             screenshotsEnabled = p[K.screenshotsEnabled] ?: true,
             screenshotDays = p[K.screenshotDays] ?: 30,
+            temporaryEnabled = p[K.temporaryEnabled] ?: true,
+            temporaryDays = p[K.temporaryDays] ?: 7,
         )
     }
 

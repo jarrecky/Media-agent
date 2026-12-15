@@ -45,6 +45,8 @@ data class MediaEntity(
     @ColumnInfo(defaultValue = "0") val ruleChecked: Boolean = false,
     /** Contains a QR code or barcode (ticket, boarding pass...). Null until checked. */
     val hasCode: Boolean? = null,
+    /** SigLIP thinks it was taken only to remember something for a moment. Null until checked. */
+    val temporary: Boolean? = null,
 )
 
 /** A compression level the user applied to a video: the examples the app learns from. */

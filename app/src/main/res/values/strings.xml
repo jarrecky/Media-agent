@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Media Agent</string>
+    <string name="share_mark_temporary">Temporary (Media Agent)</string>
 </resources>

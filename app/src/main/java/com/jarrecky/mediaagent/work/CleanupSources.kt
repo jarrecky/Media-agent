@@ -22,6 +22,21 @@ class CleanupSources(
 ) {
     suspend fun sections(rule: CleanupRule, now: Long = System.currentTimeMillis()): List<CleanupSection> = when (rule) {
         CleanupRule.SCREENSHOTS -> screenshots(now)
+        CleanupRule.TEMPORARY -> temporary(now)
+    }
+
+    private suspend fun temporary(now: Long): List<CleanupSection> {
+        val s = settings.current()
+        if (!s.temporaryEnabled) return emptyList()
+        val items = unprotected(db.media().temporaryCandidates(now - s.temporaryDays * DAY))
+        return listOfNotNull(
+            CleanupSection(
+                "Taken to remember something",
+                "Parking spots, price tags, timetables, whiteboards, or photos you marked as temporary, " +
+                    "more than ${s.temporaryDays} days ago. Marked for removal; tap \u21ba to keep one.",
+                items, preselected = true,
+            ).takeIf { items.isNotEmpty() },
+        )
     }
 
     /** How many files the rule would remove by default, and their size. */
