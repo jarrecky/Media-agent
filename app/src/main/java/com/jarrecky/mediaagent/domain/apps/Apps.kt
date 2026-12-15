@@ -53,3 +53,12 @@ object AppList {
         }
     }
 }
+
+object Caches {
+    /** Caches below this aren't worth listing. */
+    const val MIN_BYTES = 1_000_000L
+
+    /** Apps with a noticeable cache, biggest first, and the total of all caches. */
+    fun summary(apps: List<AppInfo>): Pair<List<AppInfo>, Long> =
+        apps.filter { (it.cacheBytes ?: 0) >= MIN_BYTES }.sortedByDescending { it.cacheBytes } to apps.sumOf { it.cacheBytes ?: 0 }
+}

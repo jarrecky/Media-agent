@@ -28,6 +28,7 @@ import com.jarrecky.mediaagent.ui.storage.StorageScreen
 import com.jarrecky.mediaagent.ui.storage.StorageTool
 import com.jarrecky.mediaagent.ui.storage.StorageTools
 import com.jarrecky.mediaagent.ui.apps.AppsScreen
+import com.jarrecky.mediaagent.ui.caches.CachesScreen
 import com.jarrecky.mediaagent.ui.cleanuprule.CleanupRuleScreen
 import com.jarrecky.mediaagent.domain.cleanup.CleanupRule
 import com.jarrecky.mediaagent.ui.oldvideos.OldVideosScreen
@@ -48,6 +49,7 @@ import kotlinx.serialization.Serializable
 @Serializable object HistoryRoute
 @Serializable object StorageRoute
 @Serializable object AppsRoute
+@Serializable object CachesRoute
 @Serializable data class CleanupRuleRoute(val rule: String)
 
 class MainActivity : ComponentActivity() {
@@ -132,11 +134,13 @@ class MainActivity : ComponentActivity() {
                     StorageTools(
                         listOf(
                             StorageTool("Apps", "Sizes, last use, uninstall unused apps") { nav.navigate(AppsRoute) },
+                            StorageTool("App caches", "Temporary files apps can rebuild") { nav.navigate(CachesRoute) },
                         ),
                     )
                 }
             }
             composable<AppsRoute> { AppsScreen(onBack = dropUnlessResumed { nav.popBackStack() }) }
+            composable<CachesRoute> { CachesScreen(onBack = dropUnlessResumed { nav.popBackStack() }) }
             composable<HistoryRoute> { HistoryScreen(onBack = dropUnlessResumed { nav.popBackStack() }) }
             composable<OldVideosRoute> { OldVideosScreen(onBack = dropUnlessResumed { nav.popBackStack() }) }
             composable<CleanupRoute> {

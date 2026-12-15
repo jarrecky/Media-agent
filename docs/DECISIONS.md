@@ -248,3 +248,15 @@ Shizuku". Branches continue the stack from `claude/photo-compression`:
 - Permissions: `QUERY_ALL_PACKAGES` (to see every app; Google Play restricts it) and
   `REQUEST_DELETE_PACKAGES` (to ask Android to uninstall).
 - No automatic uninstalling: always one app at a time, confirmed by Android.
+
+## claude/app-caches — app caches (SD Maid "Clean unnecessary app caches")
+
+- New **App caches** screen (Storage → Tools): total cache of all apps and the apps with more
+  than 1 MB of cache, largest first (needs usage access).
+- **"Clear all app caches"** opens Android's own window for it (`StorageManager.ACTION_CLEAR_APP_CACHE`),
+  which needs all files access. Afterwards the caches are recounted and the freed space shown.
+- Without root, Android doesn't let one app clear a single other app's cache. Per app there is
+  a link to its App info page, where the user taps "Clear cache". SD Maid's non-root trick
+  (an accessibility service tapping through every app's settings) was **not** used: it's
+  fragile across phone makers and asks for a very broad permission.
+- Clearing caches isn't logged in History: caches are rebuilt by the apps, nothing to undo.

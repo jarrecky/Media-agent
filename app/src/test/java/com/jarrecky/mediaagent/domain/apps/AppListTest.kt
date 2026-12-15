@@ -37,3 +37,13 @@ class AppListTest {
         assertEquals("no record of use", AppList.lastUsedText(null, now))
     }
 }
+
+class CachesTest {
+    @Test
+    fun `small caches are counted but not listed`() {
+        fun app(n: String, cache: Long) = AppInfo(n, n, false, 0, null, 1, 0, cache, null)
+        val (listed, total) = Caches.summary(listOf(app("a", 500_000), app("b", 300_000_000), app("c", 5_000_000)))
+        assertEquals(listOf("b", "c"), listed.map { it.label })
+        assertEquals(305_500_000, total)
+    }
+}
