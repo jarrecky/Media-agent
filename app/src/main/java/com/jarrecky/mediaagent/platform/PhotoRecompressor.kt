@@ -76,7 +76,7 @@ class PhotoRecompressor(private val cacheDir: File) {
             ExifInterface.TAG_JPEG_INTERCHANGE_FORMAT, ExifInterface.TAG_JPEG_INTERCHANGE_FORMAT_LENGTH,
             // These describe the original's embedded thumbnail, which isn't carried over.
             ExifInterface.TAG_THUMBNAIL_IMAGE_LENGTH, ExifInterface.TAG_THUMBNAIL_IMAGE_WIDTH,
-            ExifInterface.TAG_THUMBNAIL_ORIENTATION,
+            "ThumbnailOrientation", // ExifInterface.TAG_THUMBNAIL_ORIENTATION is library-internal
         )
     }
 }
