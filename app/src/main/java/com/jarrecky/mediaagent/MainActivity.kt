@@ -30,6 +30,7 @@ import com.jarrecky.mediaagent.ui.storage.StorageTools
 import com.jarrecky.mediaagent.ui.apps.AppsScreen
 import com.jarrecky.mediaagent.ui.caches.CachesScreen
 import com.jarrecky.mediaagent.ui.leftovers.LeftoversScreen
+import com.jarrecky.mediaagent.ui.duplicates.DuplicateFilesScreen
 import com.jarrecky.mediaagent.ui.cleanuprule.CleanupRuleScreen
 import com.jarrecky.mediaagent.domain.cleanup.CleanupRule
 import com.jarrecky.mediaagent.ui.oldvideos.OldVideosScreen
@@ -52,6 +53,7 @@ import kotlinx.serialization.Serializable
 @Serializable object AppsRoute
 @Serializable object CachesRoute
 @Serializable object LeftoversRoute
+@Serializable object DuplicateFilesRoute
 @Serializable data class CleanupRuleRoute(val rule: String)
 
 class MainActivity : ComponentActivity() {
@@ -138,6 +140,7 @@ class MainActivity : ComponentActivity() {
                             StorageTool("Apps", "Sizes, last use, uninstall unused apps") { nav.navigate(AppsRoute) },
                             StorageTool("App caches", "Temporary files apps can rebuild") { nav.navigate(CachesRoute) },
                             StorageTool("Leftovers of removed apps", "Folders apps left behind after uninstalling") { nav.navigate(LeftoversRoute) },
+                            StorageTool("Duplicate files", "Identical documents, downloads, music and videos") { nav.navigate(DuplicateFilesRoute) },
                         ),
                     )
                 }
@@ -145,6 +148,7 @@ class MainActivity : ComponentActivity() {
             composable<AppsRoute> { AppsScreen(onBack = dropUnlessResumed { nav.popBackStack() }) }
             composable<CachesRoute> { CachesScreen(onBack = dropUnlessResumed { nav.popBackStack() }) }
             composable<LeftoversRoute> { LeftoversScreen(onBack = dropUnlessResumed { nav.popBackStack() }) }
+            composable<DuplicateFilesRoute> { DuplicateFilesScreen(onBack = dropUnlessResumed { nav.popBackStack() }) }
             composable<HistoryRoute> { HistoryScreen(onBack = dropUnlessResumed { nav.popBackStack() }) }
             composable<OldVideosRoute> { OldVideosScreen(onBack = dropUnlessResumed { nav.popBackStack() }) }
             composable<CleanupRoute> {

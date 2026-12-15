@@ -274,3 +274,18 @@ Shizuku". Branches continue the stack from `claude/photo-compression`:
   Maid's community database.
 - Protected folders are never listed. Removed folders go to the app's recycle bin (30 days,
   History can put them back).
+
+## claude/file-duplicates — duplicate files of any type (SD Maid "Find duplicate files")
+
+- New **Duplicate files** screen (Storage → Tools). Needs all files access.
+- Only files **identical byte for byte** (SHA-256), of any type: documents, downloads, music,
+  videos, archives, photos. Similar-looking photos stay with Clean up → Duplicates.
+- Speed: grouped by exact size first; same-size files get a hash of their first and last
+  64 KB; only matches get a full hash. Files under 100 KB are skipped (little space, many
+  intentional copies such as icons).
+- The copy kept is the one that arrived first (oldest modification time), then the one with
+  the shorter path. All other copies are pre-selected; any can be unticked.
+- Protected folders and the recycle bin are excluded. Removed copies go to the recycle bin
+  (30 days, History can put them back).
+- The search runs each time the screen opens; on a large storage this can take a while
+  (status shown).

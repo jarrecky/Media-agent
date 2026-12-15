@@ -12,6 +12,7 @@ import com.jarrecky.mediaagent.platform.RecycleBin
 import com.jarrecky.mediaagent.platform.StorageAnalyzer
 import com.jarrecky.mediaagent.platform.AppInventory
 import com.jarrecky.mediaagent.platform.LeftoverScanner
+import com.jarrecky.mediaagent.platform.DuplicateFileScanner
 import com.jarrecky.mediaagent.platform.MotionPhotoReader
 import com.jarrecky.mediaagent.platform.ProtectionChecker
 import com.jarrecky.mediaagent.platform.VideoCompressor
@@ -41,6 +42,7 @@ class AppContainer(context: Context) {
     val storage = StorageAnalyzer(app)
     val apps = AppInventory(app)
     val leftovers = LeftoverScanner(app, protection)
+    val duplicateFiles = DuplicateFileScanner(protection)
     val cleanup = CleanupSources(db, settings, protection)
     val photoAnalyzer = PhotoAnalyzer(app)
     val fingerprinter = VideoFingerprinter(app, models, photoAnalyzer)
