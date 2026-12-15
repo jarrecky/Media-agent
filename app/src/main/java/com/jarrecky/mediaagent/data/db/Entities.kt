@@ -150,3 +150,17 @@ data class CategoryExampleEntity(
     val thumbnailPath: String?,
     val addedAt: Long,
 )
+
+/** One thing the app did to the user's files, with what is needed to undo it. */
+@Entity(tableName = "action_log", indices = [Index("at")])
+data class ActionLogEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val at: Long,
+    /** See [com.jarrecky.mediaagent.data.log.ActionKind]. */
+    val kind: String,
+    val title: String,
+    val itemCount: Int,
+    /** JSON, see [com.jarrecky.mediaagent.data.log.ActionPayload]. */
+    val payload: String,
+    val undoneAt: Long? = null,
+)

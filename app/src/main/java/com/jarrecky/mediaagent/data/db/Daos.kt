@@ -224,3 +224,15 @@ interface CategoryDao {
     @Query("DELETE FROM video_categories WHERE id = :categoryId")
     suspend fun delete(categoryId: Long)
 }
+
+@Dao
+interface ActionLogDao {
+    @Insert
+    suspend fun insert(entry: ActionLogEntity): Long
+
+    @Query("SELECT * FROM action_log ORDER BY at DESC LIMIT 500")
+    fun observeRecent(): Flow<List<ActionLogEntity>>
+
+    @Query("UPDATE action_log SET undoneAt = :at WHERE id = :id")
+    suspend fun markUndone(id: Long, at: Long)
+}

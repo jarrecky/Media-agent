@@ -50,6 +50,9 @@ import com.jarrecky.mediaagent.ui.formatBytes
 import com.jarrecky.mediaagent.work.WorkScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import com.jarrecky.mediaagent.data.log.ActionKind
+import com.jarrecky.mediaagent.data.log.ActionLog
+import com.jarrecky.mediaagent.data.log.ActionPayload
 import kotlinx.coroutines.withContext
 
 /** Compressed copies are ready: move their originals to the trash to actually free the space. */
@@ -69,6 +72,11 @@ fun CleanupScreen(onBack: () -> Unit, onOpenOldVideos: () -> Unit) {
             val ids = pending.map { it.mediaId }
             scope.launch {
                 c.db.compression().markOriginalsTrashed(ids)
+                ActionLog.record(
+                    c.db, ActionKind.ORIGINALS_TRASHED_AFTER_COMPRESSION, "Kept ${pending.size} compressed videos, originals to the trash",
+                    pending.size,
+                    ActionPayload(uris = pending.map { it.sourceUri }, copies = pending.mapNotNull { it.outputUri }, taskIds = ids),
+                )
                 c.db.media().delete(ids)
             }
         }

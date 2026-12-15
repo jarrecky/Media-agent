@@ -1,0 +1,61 @@
+package com.jarrecky.mediaagent.platform
+
+import android.app.PendingIntent
+import android.net.Uri
+import com.jarrecky.mediaagent.AppContainer
+import com.jarrecky.mediaagent.data.db.ActionLogEntity
+import com.jarrecky.mediaagent.data.db.TaskStatus
+import com.jarrecky.mediaagent.data.log.ActionKind
+import com.jarrecky.mediaagent.data.log.ActionLog
+import com.jarrecky.mediaagent.data.settings.IgnoredPlaces
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * Undoes logged actions. Restoring from the trash and moving files back need the user's
+ * confirmation in a system dialog, so undo happens in two steps: [consentFor] gives the
+ * dialog to show (or null), then [finish] does the rest once the user agreed.
+ */
+class UndoManager(private val c: AppContainer) {
+
+    fun consentFor(entry: ActionLogEntity): PendingIntent? {
+        val p = ActionLog.payloadOf(entry)
+        return when (ActionLog.kindOf(entry)) {
+            ActionKind.TRASHED, ActionKind.ORIGINALS_TRASHED_AFTER_COMPRESSION, ActionKind.DELETED_COMPLETELY ->
+                p.uris.takeIf { it.isNotEmpty() }?.let { c.actions.untrashRequest(it.map(Uri::parse)) }
+            ActionKind.MOVED_TO_ALBUM -> p.moves.takeIf { it.isNotEmpty() }?.let { m -> c.actions.writeRequest(m.map { Uri.parse(it.uri) }) }
+            ActionKind.PLACE_IGNORED, null -> null
+        }
+    }
+
+    /** Returns a message for the user. */
+    suspend fun finish(entry: ActionLogEntity): String = withContext(Dispatchers.IO) {
+        val p = ActionLog.payloadOf(entry)
+        val now = System.currentTimeMillis()
+        val message = when (ActionLog.kindOf(entry)) {
+            ActionKind.TRASHED -> "Restored ${p.uris.size} from the trash."
+            ActionKind.ORIGINALS_TRASHED_AFTER_COMPRESSION -> {
+                // The originals are back, so the compressed copies would be duplicates.
+                p.copies.forEach { c.actions.deleteOwn(Uri.parse(it)) }
+                if (p.taskIds.isNotEmpty()) c.db.compression().setStatus(p.taskIds, TaskStatus.REVERTED, now)
+                "Restored ${p.uris.size} originals and removed their compressed copies."
+            }
+            ActionKind.DELETED_COMPLETELY -> {
+                if (p.taskIds.isNotEmpty()) c.db.compression().setStatus(p.taskIds, TaskStatus.REVERTED, now)
+                "Restored ${p.uris.size} originals from the trash."
+            }
+            ActionKind.MOVED_TO_ALBUM -> {
+                val moved = p.moves.count { c.actions.moveToFolder(Uri.parse(it.uri), it.fromPath) }
+                "Moved $moved files back to where they were."
+            }
+            ActionKind.PLACE_IGNORED -> {
+                val place = c.settings.current().ignoredPlaces.firstOrNull { it.id == p.placeId }
+                if (place != null) IgnoredPlaces.remove(c, place)
+                "The place will be suggested again."
+            }
+            null -> "This change can't be undone."
+        }
+        c.db.actionLog().markUndone(entry.id, now)
+        message
+    }
+}

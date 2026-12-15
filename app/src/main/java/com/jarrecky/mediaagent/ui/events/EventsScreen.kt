@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
@@ -66,7 +67,13 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 @Composable
-fun EventsScreen(onOpenEvent: (Long) -> Unit, onOpenSettings: () -> Unit, onOpenCleanup: () -> Unit, onOpenOldVideos: () -> Unit) {
+fun EventsScreen(
+    onOpenEvent: (Long) -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenCleanup: () -> Unit,
+    onOpenOldVideos: () -> Unit,
+    onOpenHistory: () -> Unit,
+) {
     val context = LocalContext.current
     val container = remember { MediaAgentApp.container(context) }
     val events by container.db.events().observeAll().collectAsState(initial = emptyList())
@@ -107,6 +114,7 @@ fun EventsScreen(onOpenEvent: (Long) -> Unit, onOpenSettings: () -> Unit, onOpen
                             Icon(Icons.Filled.CleaningServices, contentDescription = "Compressed videos")
                         }
                     }
+                    IconButton(onClick = onOpenHistory) { Icon(Icons.Filled.History, contentDescription = "History") }
                     IconButton(onClick = onOpenSettings) { Icon(Icons.Filled.Settings, contentDescription = "Settings") }
                 },
             )

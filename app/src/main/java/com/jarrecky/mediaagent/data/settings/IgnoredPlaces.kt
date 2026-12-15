@@ -6,6 +6,9 @@ import com.jarrecky.mediaagent.data.db.EventStatus
 import com.jarrecky.mediaagent.domain.Geo
 import com.jarrecky.mediaagent.domain.LatLon
 import java.util.UUID
+import com.jarrecky.mediaagent.data.log.ActionKind
+import com.jarrecky.mediaagent.data.log.ActionLog
+import com.jarrecky.mediaagent.data.log.ActionPayload
 
 /** "Don't suggest this place" and its undo. */
 object IgnoredPlaces {
@@ -14,6 +17,7 @@ object IgnoredPlaces {
     suspend fun add(c: AppContainer, center: LatLon, radiusKm: Double, label: String): Int {
         val place = IgnoredPlace(UUID.randomUUID().toString(), center.lat, center.lon, radiusKm, label)
         c.settings.update { it.copy(ignoredPlaces = it.ignoredPlaces + place) }
+        ActionLog.record(c.db, ActionKind.PLACE_IGNORED, "Stopped suggesting $label", 1, ActionPayload(placeId = place.id))
         val waiting = c.db.events().withStatus(EventStatus.NEEDS_REVIEW) + c.db.events().withStatus(EventStatus.ANALYZING)
         val affected = waiting.filter { inside(it, place) }
         affected.forEach { c.db.events().update(it.copy(status = EventStatus.IGNORED, ignoredForPlace = true)) }

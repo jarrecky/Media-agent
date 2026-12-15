@@ -23,6 +23,7 @@ import androidx.navigation.toRoute
 import com.jarrecky.mediaagent.ui.categories.CategoriesScreen
 import com.jarrecky.mediaagent.ui.cleanup.CleanupScreen
 import com.jarrecky.mediaagent.ui.events.EventsScreen
+import com.jarrecky.mediaagent.ui.history.HistoryScreen
 import com.jarrecky.mediaagent.ui.oldvideos.OldVideosScreen
 import com.jarrecky.mediaagent.ui.onboarding.OnboardingScreen
 import com.jarrecky.mediaagent.ui.review.ReviewScreen
@@ -38,6 +39,7 @@ import kotlinx.serialization.Serializable
 @Serializable object CleanupRoute
 @Serializable object CategoriesRoute
 @Serializable object OldVideosRoute
+@Serializable object HistoryRoute
 
 class MainActivity : ComponentActivity() {
 
@@ -99,6 +101,7 @@ class MainActivity : ComponentActivity() {
                     onOpenSettings = { nav.navigate(SettingsRoute) },
                     onOpenCleanup = { nav.navigate(CleanupRoute) },
                     onOpenOldVideos = { nav.navigate(OldVideosRoute) },
+                    onOpenHistory = { nav.navigate(HistoryRoute) },
                 )
             }
             composable<ReviewRoute> { entry ->
@@ -108,6 +111,7 @@ class MainActivity : ComponentActivity() {
                 SettingsScreen(onBack = dropUnlessResumed { nav.popBackStack() }, onOpenCategories = { nav.navigate(CategoriesRoute) })
             }
             composable<CategoriesRoute> { CategoriesScreen(onBack = dropUnlessResumed { nav.popBackStack() }) }
+            composable<HistoryRoute> { HistoryScreen(onBack = dropUnlessResumed { nav.popBackStack() }) }
             composable<OldVideosRoute> { OldVideosScreen(onBack = dropUnlessResumed { nav.popBackStack() }) }
             composable<CleanupRoute> {
                 CleanupScreen(onBack = dropUnlessResumed { nav.popBackStack() }, onOpenOldVideos = { nav.navigate(OldVideosRoute) })

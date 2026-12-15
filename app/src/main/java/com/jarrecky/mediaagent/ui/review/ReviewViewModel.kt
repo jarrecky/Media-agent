@@ -20,6 +20,10 @@ import com.jarrecky.mediaagent.domain.compression.AgeRule
 import java.time.ZoneId
 import com.jarrecky.mediaagent.domain.ai.Vectors
 import com.jarrecky.mediaagent.data.settings.IgnoredPlaces
+import com.jarrecky.mediaagent.data.log.ActionKind
+import com.jarrecky.mediaagent.data.log.ActionLog
+import com.jarrecky.mediaagent.data.log.ActionPayload
+import com.jarrecky.mediaagent.data.log.Move
 import com.jarrecky.mediaagent.domain.LatLon
 import com.jarrecky.mediaagent.domain.compression.VideoAction
 import com.jarrecky.mediaagent.ui.formatDateRange
@@ -269,8 +273,26 @@ class ReviewViewModel(app: Application, private val eventId: Long) : AndroidView
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 when (step) {
-                    is Step.Move -> step.items.forEach { c.actions.moveToFolder(Uri.parse(it.uri), step.folder) }
+                    is Step.Move -> {
+                        // Remember where each file was, so the move can be undone from History.
+                        val moves = step.items.mapNotNull { m ->
+                            val uri = Uri.parse(m.uri)
+                            val from = c.actions.relativePathOf(uri)
+                            if (from != null && c.actions.moveToFolder(uri, step.folder)) Move(m.uri, from) else null
+                        }
+                        if (moves.isNotEmpty()) {
+                            ActionLog.record(
+                                c.db, ActionKind.MOVED_TO_ALBUM, "Moved ${moves.size} files into ${step.folder}",
+                                moves.size, ActionPayload(moves = moves),
+                            )
+                        }
+                    }
                     is Step.Trash -> {
+                        ActionLog.record(
+                            c.db, ActionKind.TRASHED,
+                            "Moved ${step.items.size} to the trash from ${_state.value.event?.title ?: "an event"}",
+                            step.items.size, ActionPayload(uris = step.items.map { it.uri }),
+                        )
                         c.db.media().delete(step.items.map { it.id })
                         allMedia = allMedia.filter { m -> step.items.none { it.id == m.id } }
                     }

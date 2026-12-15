@@ -32,3 +32,26 @@ Each branch builds on the previous one (stacked), in this order:
   left to the user ("Compress again"). Not verified on a device whether Android keeps a
   "date taken" set this way across later rescans of those older copies.
 - Photos are covered in the photo compression branch (EXIF kept in place).
+
+## claude/action-log — change log with undo (proposal 1)
+
+- New screen **History** (clock icon on the events screen), newest first, last 500 entries.
+- Logged: moving files into an album, trashing photos/videos from an event, trashing originals
+  after keeping compressed copies (events and old videos), deleting old videos completely,
+  "don't suggest this place". Not logged: creating compressed copies (nothing of the user's
+  changes until originals are trashed), settings changes.
+- Undo per entry:
+  - trash → restore from the system trash (one Android confirmation). Possible for 30 days,
+    the time Android keeps trashed files.
+  - originals trashed after compression → restore originals and delete the app's compressed
+    copies (otherwise they'd be duplicates); the videos are marked "compression undone" so the
+    old-videos rule doesn't pick them again.
+  - old video deleted completely → restore the original; the compressed copy is gone for good
+    (it was deleted, not trashed).
+  - moved into an album → move every file back to the folder it came from (one confirmation),
+    no time limit. Each file's previous folder is recorded at the moment of the move.
+  - "don't suggest this place" → suggest it again, no time limit.
+- An entry can be undone once. If the files are no longer in the trash (emptied, or more than
+  30 days), the user gets a message instead.
+- The app's own database rows for restored files aren't recreated; a restored video is simply
+  back in the gallery and won't be picked by automatic rules again.

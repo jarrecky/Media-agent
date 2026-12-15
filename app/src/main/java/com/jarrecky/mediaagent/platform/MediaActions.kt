@@ -28,6 +28,9 @@ class MediaActions(private val context: Context) {
 
     fun trashRequest(uris: List<Uri>): PendingIntent = MediaStore.createTrashRequest(resolver, uris, true)
 
+    /** Restores items from the system trash (they stay there for 30 days). */
+    fun untrashRequest(uris: List<Uri>): PendingIntent = MediaStore.createTrashRequest(resolver, uris, false)
+
     /** Deletes a file this app created (e.g. a compressed copy); no confirmation is needed for those. */
     fun deleteOwn(uri: Uri): Boolean = try {
         resolver.delete(uri, null, null) > 0

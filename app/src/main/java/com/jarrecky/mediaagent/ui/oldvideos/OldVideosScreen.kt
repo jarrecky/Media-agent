@@ -72,6 +72,9 @@ import com.jarrecky.mediaagent.ui.formatBytes
 import com.jarrecky.mediaagent.work.WorkScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import com.jarrecky.mediaagent.data.log.ActionKind
+import com.jarrecky.mediaagent.data.log.ActionLog
+import com.jarrecky.mediaagent.data.log.ActionPayload
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
@@ -314,6 +317,21 @@ private suspend fun finishTrashed(c: AppContainer, batch: List<Pair<CompressionT
     val accepted = batch.filter { it.second == OldVideoChoice.ACCEPT }.map { it.first.mediaId }
     val deleted = batch.filter { it.second == OldVideoChoice.DELETE }
     deleted.forEach { deleteCopy(c, it.first) }
+    val acceptedTasks = batch.filter { it.second == OldVideoChoice.ACCEPT }.map { it.first }
+    if (acceptedTasks.isNotEmpty()) {
+        ActionLog.record(
+            c.db, ActionKind.ORIGINALS_TRASHED_AFTER_COMPRESSION, "Kept ${acceptedTasks.size} old videos compressed, originals to the trash",
+            acceptedTasks.size,
+            ActionPayload(uris = acceptedTasks.map { it.sourceUri }, copies = acceptedTasks.mapNotNull { it.outputUri }, taskIds = acceptedTasks.map { it.mediaId }),
+        )
+    }
+    if (deleted.isNotEmpty()) {
+        ActionLog.record(
+            c.db, ActionKind.DELETED_COMPLETELY, "Deleted ${deleted.size} old videos completely",
+            deleted.size,
+            ActionPayload(uris = deleted.map { it.first.sourceUri }, taskIds = deleted.map { it.first.mediaId }),
+        )
+    }
     if (accepted.isNotEmpty()) c.db.compression().setStatus(accepted, TaskStatus.ORIGINAL_TRASHED, now)
     if (deleted.isNotEmpty()) c.db.compression().setStatus(deleted.map { it.first.mediaId }, TaskStatus.DELETED, now)
     c.db.media().delete(batch.map { it.first.mediaId })
