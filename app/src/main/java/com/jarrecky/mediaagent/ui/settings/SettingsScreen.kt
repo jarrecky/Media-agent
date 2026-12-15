@@ -45,6 +45,8 @@ import androidx.compose.ui.unit.dp
 import android.widget.Toast
 import com.jarrecky.mediaagent.BuildConfig
 import com.jarrecky.mediaagent.MediaAgentApp
+import com.jarrecky.mediaagent.platform.AdvancedAccess
+import com.jarrecky.mediaagent.platform.RecycleBin
 import com.jarrecky.mediaagent.data.settings.IgnoredPlaces
 import com.jarrecky.mediaagent.data.settings.UserSettings
 import com.jarrecky.mediaagent.platform.ai.AiModel
@@ -110,6 +112,9 @@ fun SettingsScreen(onBack: () -> Unit, onOpenCategories: () -> Unit) {
                 value = st.minItems.toFloat(), range = 1f..50f, steps = 48,
                 display = { "${it.toInt()}" },
             ) { v -> update { it.copy(minItems = v.toInt()) } }
+
+            Section("Advanced access")
+            AdvancedAccessSection()
 
             Section("Protected files")
             Text(
@@ -359,6 +364,74 @@ private fun PhotoLevelSetting(current: PhotoLevel, onChange: (PhotoLevel) -> Uni
             },
             style = MaterialTheme.typography.bodySmall,
         )
+    }
+}
+
+/** Status of the two special accesses, buttons to grant them, and the app's recycle bin. */
+@Composable
+private fun AdvancedAccessSection() {
+    val context = LocalContext.current
+    val c = remember { MediaAgentApp.container(context) }
+    val scope = rememberCoroutineScope()
+    var refresh by remember { mutableStateOf(0) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { refresh++; onPauseOrDispose { } }
+    val allFiles = remember(refresh) { AdvancedAccess.hasAllFiles() }
+    val usage = remember(refresh) { AdvancedAccess.hasUsageAccess(context) }
+    var binBytes by remember { mutableStateOf<Long?>(null) }
+    androidx.compose.runtime.LaunchedEffect(refresh, allFiles) {
+        binBytes = if (allFiles) withContext(Dispatchers.IO) { c.recycleBin.sizeBytes() } else null
+    }
+    var confirmEmpty by remember { mutableStateOf(false) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        AccessRow(
+            "All files access",
+            "Needed for the storage analysis, leftovers of uninstalled apps, duplicate files of any type, clearing app " +
+                "caches and scheduled cleanups. Files the app removes then go to its own recycle bin first.",
+            granted = allFiles,
+        ) { context.startActivity(AdvancedAccess.allFilesIntent(context)) }
+        AccessRow(
+            "Usage access",
+            "Lets the app see how much space each app and its cache take, and when you last used each app.",
+            granted = usage,
+        ) { context.startActivity(AdvancedAccess.usageAccessIntent(context)) }
+        if (allFiles) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Recycle bin", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "${binBytes?.let { formatBytes(it) } ?: "…"} · files stay ${RecycleBin.KEEP_DAYS} days and can be put back from History.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                if ((binBytes ?: 0) > 0) TextButton(onClick = { confirmEmpty = true }) { Text("Empty now") }
+            }
+        }
+    }
+    if (confirmEmpty) {
+        AlertDialog(
+            onDismissRequest = { confirmEmpty = false },
+            title = { Text("Empty the recycle bin?") },
+            text = { Text("Files in it are deleted for good and can't be put back from History.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmEmpty = false
+                    scope.launch { withContext(Dispatchers.IO) { c.recycleBin.emptyNow() }; refresh++ }
+                }) { Text("Empty") }
+            },
+            dismissButton = { TextButton(onClick = { confirmEmpty = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun AccessRow(title: String, help: String, granted: Boolean, onGrant: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title + if (granted) " · on" else "", style = MaterialTheme.typography.bodyLarge)
+            Text(help, style = MaterialTheme.typography.bodySmall)
+        }
+        if (!granted) OutlinedButton(onClick = onGrant) { Text("Allow") }
     }
 }
 

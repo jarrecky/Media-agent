@@ -29,6 +29,7 @@ import com.jarrecky.mediaagent.platform.PlaceNamer
 import com.jarrecky.mediaagent.platform.ProtectionChecker
 import com.jarrecky.mediaagent.platform.CodeDetector
 import com.jarrecky.mediaagent.platform.InPlaceEditor
+import com.jarrecky.mediaagent.platform.RecycleBin
 import com.jarrecky.mediaagent.platform.MotionPhotoReader
 import com.jarrecky.mediaagent.domain.cleanup.CleanupRule
 import com.jarrecky.mediaagent.platform.ai.AiAnalyzer
@@ -65,6 +66,7 @@ class ScanEngine(
     private val codes: CodeDetector? = null,
     private val motion: MotionPhotoReader? = null,
     private val inPlace: InPlaceEditor? = null,
+    private val recycleBin: RecycleBin? = null,
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
 ) {
 
@@ -121,6 +123,7 @@ class ScanEngine(
         val motionDone = duplicatesDone && prepareMotionPhotos(now, deadline)
         notifyOldPhotos(now)
         inPlace?.deleteOldBackups(now)
+        recycleBin?.purge(now)
         val finished = analysed && oldVideosDone && screenshotsDone && temporaryDone && duplicatesDone && motionDone
         report(ScanProgress(ScanPhase.FINISHING))
         notifyPending(now)

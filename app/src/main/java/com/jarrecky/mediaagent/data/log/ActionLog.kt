@@ -17,6 +17,8 @@ enum class ActionKind {
     DELETED_COMPLETELY,
     /** Files made smaller in place (motion part removed, recompressed). Undo: write the backups back (consent). */
     REPLACED_IN_PLACE,
+    /** Files moved into the app's recycle bin. Undo: move them back (no confirmation needed). */
+    MOVED_TO_RECYCLE_BIN,
     /** "Don't suggest this place". Undo: suggest it again. */
     PLACE_IGNORED,
     ;
@@ -32,6 +34,10 @@ enum class ActionKind {
 
 @Serializable
 data class Move(val uri: String, val fromPath: String)
+
+/** A file moved into the app's recycle bin. */
+@Serializable
+data class Binned(val originalPath: String, val binPath: String)
 
 /** A file changed in place and where its original bytes are kept until [ActionKind.undoWindowMs] passes. */
 @Serializable
@@ -52,6 +58,8 @@ data class ActionPayload(
     val taskIds: List<Long> = emptyList(),
     /** For REPLACED_IN_PLACE. */
     val replaced: List<Replaced> = emptyList(),
+    /** For MOVED_TO_RECYCLE_BIN. */
+    val binned: List<Binned> = emptyList(),
     /** For PLACE_IGNORED. */
     val placeId: String? = null,
 )

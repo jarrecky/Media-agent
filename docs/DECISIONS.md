@@ -187,3 +187,29 @@ Each branch builds on the previous one (stacked), in this order:
 - Database v11 adds media.slimmed.
 - The re-encoding runs only on a device; it is not covered by unit tests here (only the levels
   and estimates are). Try it on a few photos first and compare them in the gallery.
+
+---
+
+# Second round: features modelled on SD Maid SE
+
+Requested: everything from SD Maid SE's feature list except "advanced cleaning with Root or
+Shizuku". Branches continue the stack from `claude/photo-compression`:
+`claude/advanced-access` → `claude/storage-analyzer` → `claude/app-manager` →
+`claude/app-caches` → `claude/app-leftovers` → `claude/file-duplicates` →
+`claude/share-compress` → `claude/scheduled-cleanups`.
+
+## claude/advanced-access — special accesses and the app's own recycle bin (foundation)
+
+- Without root, several features need one of two special accesses the user switches on in
+  Android's settings (Settings → Advanced access shows the status and opens the right page):
+  - **All files access** (`MANAGE_EXTERNAL_STORAGE`): whole shared storage, not just media.
+  - **Usage access** (`PACKAGE_USAGE_STATS`): app and cache sizes, last time an app was used.
+  Google Play only allows "All files access" for some kinds of apps (file managers, backup
+  apps…); sideloaded builds are unaffected. Features degrade gracefully without them.
+- **The app's recycle bin**: a hidden folder `.MediaAgentRecycleBin` (with `.nomedia`) in the
+  shared storage root. Used for files Android's trash can't take (documents, leftovers) and for
+  scheduled cleanups (Android's trash needs a confirmation on screen). Files are *moved*
+  (instant, no copying), kept **30 days**, restorable from History, then deleted. Size and an
+  "Empty now" button (with confirmation) in Settings. Android's media database is rescanned
+  after each move, so galleries stay correct.
+- Restoring when the original name is taken meanwhile: the file comes back as "name (restored)".

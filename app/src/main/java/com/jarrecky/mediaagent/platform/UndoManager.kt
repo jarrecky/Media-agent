@@ -25,7 +25,7 @@ class UndoManager(private val c: AppContainer) {
                 p.uris.takeIf { it.isNotEmpty() }?.let { c.actions.untrashRequest(it.map(Uri::parse)) }
             ActionKind.MOVED_TO_ALBUM -> p.moves.takeIf { it.isNotEmpty() }?.let { m -> c.actions.writeRequest(m.map { Uri.parse(it.uri) }) }
             ActionKind.REPLACED_IN_PLACE -> p.replaced.takeIf { it.isNotEmpty() }?.let { r -> c.actions.writeRequest(r.map { Uri.parse(it.uri) }) }
-            ActionKind.PLACE_IGNORED, null -> null
+            ActionKind.PLACE_IGNORED, ActionKind.MOVED_TO_RECYCLE_BIN, null -> null
         }
     }
 
@@ -66,6 +66,10 @@ class UndoManager(private val c: AppContainer) {
                     ok
                 }
                 "Restored $restored of ${p.replaced.size} files to their original version."
+            }
+            ActionKind.MOVED_TO_RECYCLE_BIN -> {
+                val restored = c.recycleBin.restore(p.binned)
+                "Put $restored of ${p.binned.size} files back where they were."
             }
             ActionKind.PLACE_IGNORED -> {
                 val place = c.settings.current().ignoredPlaces.firstOrNull { it.id == p.placeId }
