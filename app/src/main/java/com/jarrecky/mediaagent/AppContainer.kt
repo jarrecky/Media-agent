@@ -7,6 +7,7 @@ import com.jarrecky.mediaagent.platform.MediaActions
 import com.jarrecky.mediaagent.platform.MediaStoreScanner
 import com.jarrecky.mediaagent.platform.PhotoAnalyzer
 import com.jarrecky.mediaagent.platform.PlaceNamer
+import com.jarrecky.mediaagent.platform.ProtectionChecker
 import com.jarrecky.mediaagent.platform.VideoCompressor
 import com.jarrecky.mediaagent.platform.ai.AiAnalyzer
 import com.jarrecky.mediaagent.platform.ai.ModelManager
@@ -26,6 +27,7 @@ class AppContainer(context: Context) {
     val notifier = Notifier(app)
     val placeNamer = PlaceNamer(app)
     val models = ModelManager(app)
+    val protection = ProtectionChecker(app, settings, db)
     val photoAnalyzer = PhotoAnalyzer(app)
     val fingerprinter = VideoFingerprinter(app, models, photoAnalyzer)
     val scanEngine = ScanEngine(
@@ -33,5 +35,6 @@ class AppContainer(context: Context) {
         aiFactory = { AiAnalyzer(app, models) },
         queueCompression = { WorkScheduler.queueCompression(app, settings.current().compressOnlyWhenIdle) },
         setDateTaken = actions::setDateTaken,
+        protection = protection,
     )
 }

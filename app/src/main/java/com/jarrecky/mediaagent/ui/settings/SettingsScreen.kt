@@ -110,6 +110,24 @@ fun SettingsScreen(onBack: () -> Unit, onOpenCategories: () -> Unit) {
                 display = { "${it.toInt()}" },
             ) { v -> update { it.copy(minItems = v.toInt()) } }
 
+            Section("Protected files")
+            Text(
+                "Never suggested for removal or compression and never changed by automatic rules. You can still " +
+                    "act on them by hand.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            SwitchSetting("Protect favourites", st.protectFavorites, help = "Photos and videos you marked as favourite in your gallery.") { v ->
+                scope.launch {
+                    c.settings.update { it.copy(protectFavorites = v) }
+                    c.db.media().resetRuleChecked()
+                }
+            }
+            ProtectedFolders(st.protectedFolders)
+            Text(
+                "Video categories can be protected too: open Video categories below and switch on \"Protect\".",
+                style = MaterialTheme.typography.bodySmall,
+            )
+
             Section("Places not suggested")
             if (st.ignoredPlaces.isEmpty()) {
                 Text(
@@ -245,6 +263,55 @@ fun SettingsScreen(onBack: () -> Unit, onOpenCategories: () -> Unit) {
     }
 
     if (choosingHome) HomePicker(onDismiss = { choosingHome = false })
+}
+
+@Composable
+private fun ProtectedFolders(folders: List<String>) {
+    val context = LocalContext.current
+    val c = remember { MediaAgentApp.container(context) }
+    val scope = rememberCoroutineScope()
+    var picking by remember { mutableStateOf(false) }
+    fun save(list: List<String>) = scope.launch {
+        c.settings.update { it.copy(protectedFolders = list) }
+        c.db.media().resetRuleChecked()
+    }
+    Column {
+        Text("Protected folders", style = MaterialTheme.typography.bodyLarge)
+        if (folders.isEmpty()) Text("None.", style = MaterialTheme.typography.bodySmall)
+        folders.forEach { f ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(f, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = { save(folders - f) }) { Text("Remove") }
+            }
+        }
+        OutlinedButton(onClick = { picking = true }) { Text("Add folder") }
+    }
+    if (picking) {
+        var all by remember { mutableStateOf<List<Pair<String, Int>>?>(null) }
+        androidx.compose.runtime.LaunchedEffect(Unit) { all = c.protection.folders() }
+        AlertDialog(
+            onDismissRequest = { picking = false },
+            confirmButton = { TextButton(onClick = { picking = false }) { Text("Cancel") } },
+            title = { Text("Protect a folder") },
+            text = {
+                val list = all
+                if (list == null) {
+                    Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                } else {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        list.filter { it.first !in folders }.forEach { (path, count) ->
+                            Text(
+                                "$path · $count",
+                                modifier = Modifier.fillMaxWidth().clickable { picking = false; save(folders + path) }.padding(vertical = 10.dp),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            HorizontalDivider()
+                        }
+                    }
+                }
+            },
+        )
+    }
 }
 
 /** Debug builds only: start over without reinstalling. */

@@ -24,11 +24,13 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PhotoAlbum
 import androidx.compose.material.icons.outlined.PhotoAlbum
 import androidx.compose.material.icons.filled.RestoreFromTrash
@@ -177,6 +179,7 @@ fun ReviewScreen(eventId: Long, onBack: () -> Unit) {
                 items(shown, key = { "photo-${it.id}" }) { m ->
                     PhotoCell(
                         m,
+                        isProtected = m.id in state.protectedIds,
                         removed = m.id in removed,
                         albumControls = albumControls,
                         inAlbum = m.id !in state.excludeFromAlbum,
@@ -202,7 +205,8 @@ fun ReviewScreen(eventId: Long, onBack: () -> Unit) {
                         state.videoActions[v.id] ?: VideoAction.KEEP_ORIGINAL,
                         state.learned[v.id],
                         state.categoryMatch[v.id],
-                        oldByRule = v.id in state.oldByRule,
+                        oldByRule = v.id in state.oldByRule && v.id !in state.protectedIds,
+                        isProtected = v.id in state.protectedIds,
                         ageRuleMonths = state.ageRuleMonths,
                         onSetRemoved = { vm.setRemoved(v, it) },
                         albumControls = state.createAlbum || state.albumAutoOff,
@@ -342,6 +346,7 @@ private const val AREA_KM = 25.0
 @Composable
 private fun PhotoCell(
     m: MediaEntity,
+    isProtected: Boolean,
     removed: Boolean,
     albumControls: Boolean,
     inAlbum: Boolean,
@@ -359,6 +364,12 @@ private fun PhotoCell(
                 m.contentKind == "SCREENSHOT" -> "Screenshot"
                 m.contentKind == "DOCUMENT" -> "Document"
                 else -> null
+            }
+            if (isProtected) {
+                Icon(
+                    Icons.Filled.Lock, contentDescription = "Protected", tint = Color.White,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(2.dp).background(Color(0x99000000), CircleShape).padding(3.dp).size(14.dp),
+                )
             }
             badge?.let {
                 Text(
@@ -430,6 +441,7 @@ private fun VideoRow(
     categoryMatch: VideoCategoryMatcher.Match?,
     oldByRule: Boolean,
     ageRuleMonths: Int,
+    isProtected: Boolean,
     onSetRemoved: (Boolean) -> Unit,
     albumControls: Boolean,
     inAlbum: Boolean,
@@ -447,7 +459,13 @@ private fun VideoRow(
                 modifier = Modifier.size(72.dp).clip(RoundedCornerShape(6.dp)).clickable { viewMedia(context, v) },
             )
             Column(Modifier.weight(1f)) {
-                Text(v.displayName, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (isProtected) Icon(Icons.Filled.Lock, contentDescription = "Protected", modifier = Modifier.size(14.dp).padding(end = 2.dp))
+                    Text(v.displayName, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (isProtected) {
+                    Text("Protected: kept as is unless you change it", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                }
                 Text("${formatDuration(v.durationMs)} · ${formatBytes(v.sizeBytes)}", style = MaterialTheme.typography.bodySmall)
                 val category = categoryMatch?.takeIf { it.category.action == action }
                 category?.let {

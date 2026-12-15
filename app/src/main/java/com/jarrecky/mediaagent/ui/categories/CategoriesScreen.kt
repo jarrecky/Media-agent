@@ -38,6 +38,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -76,6 +77,8 @@ fun CategoriesScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val categories by c.db.categories().observeAll().collectAsState(initial = emptyList())
     val examples by c.db.categories().observeExamples().collectAsState(initial = emptyList())
+    val settings by c.settings.settings.collectAsState(initial = null)
+    val protectedIds = settings?.protectedCategoryIds.orEmpty()
     val modelStatus by c.models.status.collectAsState()
     val modelReady = remember(modelStatus) { c.fingerprinter.available }
 
@@ -149,6 +152,13 @@ fun CategoriesScreen(onBack: () -> Unit) {
                     },
                     onChangeAction = { a -> scope.launch { c.db.categories().update(cat.copy(action = a.name)); c.db.media().resetRuleChecked() } },
                     onDelete = { scope.launch { deleteCategory(c, cat.id); c.db.media().resetRuleChecked() } },
+                    isProtected = cat.id in protectedIds,
+                    onProtect = { on ->
+                        scope.launch {
+                            c.settings.update { s -> s.copy(protectedCategoryIds = if (on) s.protectedCategoryIds + cat.id else s.protectedCategoryIds - cat.id) }
+                            c.db.media().resetRuleChecked()
+                        }
+                    },
                 )
             }
             item {
@@ -204,6 +214,8 @@ private fun CategoryCard(
     onRemoveExample: (CategoryExampleEntity) -> Unit,
     onChangeAction: (VideoAction) -> Unit,
     onDelete: () -> Unit,
+    isProtected: Boolean,
+    onProtect: (Boolean) -> Unit,
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth()) {
@@ -213,6 +225,13 @@ private fun CategoryCard(
                 TextButton(onClick = { confirmDelete = true }) { Text("Delete") }
             }
             LevelPicker(VideoAction.valueOf(category.action), onChangeAction)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Protect", style = MaterialTheme.typography.bodyMedium)
+                    Text("Matching videos are never compressed or deleted automatically.", style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(checked = isProtected, onCheckedChange = onProtect)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 examples.forEach { ex ->
                     Box(Modifier.size(72.dp).clip(RoundedCornerShape(6.dp))) {

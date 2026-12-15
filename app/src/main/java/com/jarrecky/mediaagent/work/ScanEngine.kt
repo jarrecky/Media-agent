@@ -26,6 +26,7 @@ import com.jarrecky.mediaagent.domain.analysis.SuggestionEngine
 import com.jarrecky.mediaagent.platform.MediaStoreScanner
 import com.jarrecky.mediaagent.platform.PhotoAnalyzer
 import com.jarrecky.mediaagent.platform.PlaceNamer
+import com.jarrecky.mediaagent.platform.ProtectionChecker
 import com.jarrecky.mediaagent.platform.ai.AiAnalyzer
 import com.jarrecky.mediaagent.platform.ai.ModelManager
 import com.jarrecky.mediaagent.ui.formatDateRange
@@ -55,6 +56,7 @@ class ScanEngine(
     private val queueCompression: suspend () -> Unit,
     /** Sets "date taken" on a file this app created. */
     private val setDateTaken: (Uri, Long) -> Boolean = { _, _ -> false },
+    private val protection: ProtectionChecker? = null,
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
 ) {
 
@@ -319,7 +321,12 @@ class ScanEngine(
         val today = LocalDate.now(zone()).toEpochDay()
         var room = s.ageRuleBatchSize - db.compression().countInBatch(today)
         if (room <= 0) return true
-        val candidates = db.media().ageRuleCandidates(rule.cutoff(now, zone()))
+        val allCandidates = db.media().ageRuleCandidates(rule.cutoff(now, zone()))
+        // Protected videos are never compressed automatically. They're marked as decided; changing
+        // the protection settings makes the rule look at them again.
+        val protectedIds = protection?.protectedIds(allCandidates).orEmpty()
+        protectedIds.forEach { db.media().markRuleChecked(it) }
+        val candidates = allCandidates.filter { it.id !in protectedIds }
         if (candidates.isEmpty()) return true
         val ai = if (categories.isNotEmpty()) aiFactory() else null
         var queued = 0

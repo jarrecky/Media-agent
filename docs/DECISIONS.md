@@ -55,3 +55,17 @@ Each branch builds on the previous one (stacked), in this order:
   30 days), the user gets a message instead.
 - The app's own database rows for restored files aren't recreated; a restored video is simply
   back in the gallery and won't be picked by automatic rules again.
+
+## claude/protected-files — protected files (proposal 2)
+
+- Protected = favourites (switch, on by default) + chosen folders (and their subfolders) +
+  videos matching chosen video categories ("Protect" switch on each category).
+- No per-file "protect" button of its own: marking a photo as favourite in the gallery is the
+  per-file protection, and it takes effect immediately (read live from Android).
+- Protected files are never pre-selected or changed by automatic rules. The user can still act
+  on them by hand in the event review, where they show a lock badge and "Protected" note.
+- Protected videos in events start at "Keep original", whatever the categories, the old-videos
+  rule or learned choices would suggest.
+- The old-videos rule skips protected videos. Changing any protection setting makes the rule
+  look at previously skipped videos again.
+- Folder choices come from the folders that actually contain photos or videos, with counts.

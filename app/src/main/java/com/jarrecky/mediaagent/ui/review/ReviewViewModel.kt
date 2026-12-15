@@ -53,6 +53,8 @@ data class ReviewState(
     val excludeFromAlbum: Set<Long> = emptySet(),
     /** Videos that match one of the user's categories (category name). */
     val categoryMatch: Map<Long, VideoCategoryMatcher.Match> = emptyMap(),
+    /** Protected files: shown with a lock, never pre-selected. */
+    val protectedIds: Set<Long> = emptySet(),
     /** Videos the old-videos rule applies to. */
     val oldByRule: Set<Long> = emptySet(),
     val ageRuleMonths: Int = 0,
@@ -114,11 +116,13 @@ class ReviewViewModel(app: Application, private val eventId: Long) : AndroidView
             val event = c.db.events().get(eventId)
             val s = c.settings.current()
             allMedia = c.db.media().forEvent(eventId).filter { !it.generated }
+            // Protected files are never pre-selected for removal or compression.
+            val protectedIds = c.protection.protectedIds(allMedia)
             val suggested = allMedia.filter { it.suggestion != null }
             val remove = suggested.filter {
                 (it.suggestion == Suggestion.BLURRY && s.defaultRemoveBlurry) ||
                     (it.suggestion == Suggestion.DUPLICATE && s.defaultRemoveDuplicates)
-            }.map { it.id }.toSet()
+            }.map { it.id }.filter { it !in protectedIds }.toSet()
             val videos = allMedia.filter { it.isVideo }
             val examples = c.db.videoChoices().all().mapNotNull { e ->
                 runCatching { VideoActionLearner.Example(Vectors.fromBytes(e.embedding), VideoAction.valueOf(e.action)) }.getOrNull()
@@ -146,7 +150,8 @@ class ReviewViewModel(app: Application, private val eventId: Long) : AndroidView
                 // from past choices, then the default.
                 videoActions = videos.associate {
                     it.id to (
-                        matches[it.id]?.category?.action
+                        VideoAction.KEEP_ORIGINAL.takeIf { _ -> it.id in protectedIds }
+                            ?: matches[it.id]?.category?.action
                             ?: ageRule?.action?.takeIf { _ -> it.id in old }
                             ?: learned[it.id]?.action
                             ?: s.defaultVideoAction
@@ -155,6 +160,7 @@ class ReviewViewModel(app: Application, private val eventId: Long) : AndroidView
                 oldByRule = if (ageRule != null) old else emptySet(),
                 ageRuleMonths = s.ageRuleMonths,
                 categoryMatch = matches,
+                protectedIds = protectedIds,
                 learned = learned,
                 excludeFromAlbum = leaveOut,
                 aiPending = s.aiEnabled && !c.models.allReady(),

@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.jarrecky.mediaagent.domain.LatLon
 import com.jarrecky.mediaagent.domain.compression.VideoAction
@@ -49,6 +50,12 @@ data class UserSettings(
     val ageRuleAction: VideoAction = VideoAction.COMPRESS_MEDIUM,
     /** How many old videos the rule queues per day (one batch, one notification). */
     val ageRuleBatchSize: Int = 10,
+    /** Protected files are never suggested or changed by automatic rules. */
+    val protectFavorites: Boolean = true,
+    /** Folders (relative paths such as "Pictures/Family/") whose files are protected. */
+    val protectedFolders: List<String> = emptyList(),
+    /** Video categories whose matching videos are protected. */
+    val protectedCategoryIds: Set<Long> = emptySet(),
 )
 
 @Serializable
@@ -97,6 +104,9 @@ class SettingsRepository(private val context: Context) {
         val ageRuleMonths = intPreferencesKey("age_rule_months")
         val ageRuleAction = stringPreferencesKey("age_rule_action")
         val ageRuleBatch = intPreferencesKey("age_rule_batch")
+        val protectFavorites = booleanPreferencesKey("protect_favorites")
+        val protectedFolders = stringSetPreferencesKey("protected_folders")
+        val protectedCategories = stringSetPreferencesKey("protected_categories")
 
         val forwardAdded = longPreferencesKey("scan_forward_added")
         val backlogCursor = longPreferencesKey("scan_backlog_cursor")
@@ -152,6 +162,9 @@ class SettingsRepository(private val context: Context) {
             p[K.ageRuleMonths] = s.ageRuleMonths
             p[K.ageRuleAction] = s.ageRuleAction.name
             p[K.ageRuleBatch] = s.ageRuleBatchSize
+            p[K.protectFavorites] = s.protectFavorites
+            p[K.protectedFolders] = s.protectedFolders.toSet()
+            p[K.protectedCategories] = s.protectedCategoryIds.map { it.toString() }.toSet()
         }
     }
 
@@ -209,6 +222,9 @@ class SettingsRepository(private val context: Context) {
             ageRuleMonths = p[K.ageRuleMonths] ?: 15,
             ageRuleAction = p[K.ageRuleAction]?.let { runCatching { VideoAction.valueOf(it) }.getOrNull() } ?: VideoAction.COMPRESS_MEDIUM,
             ageRuleBatchSize = p[K.ageRuleBatch] ?: 10,
+            protectFavorites = p[K.protectFavorites] ?: true,
+            protectedFolders = p[K.protectedFolders]?.sorted() ?: emptyList(),
+            protectedCategoryIds = p[K.protectedCategories]?.mapNotNull { it.toLongOrNull() }?.toSet() ?: emptySet(),
         )
     }
 
