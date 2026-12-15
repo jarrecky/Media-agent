@@ -69,3 +69,27 @@ Each branch builds on the previous one (stacked), in this order:
 - The old-videos rule skips protected videos. Changing any protection setting makes the rule
   look at previously skipped videos again.
 - Folder choices come from the folders that actually contain photos or videos, with counts.
+
+## claude/screenshot-expiry — screenshots with an expiry (proposal 9)
+
+- A screenshot is a photo whose file name starts with "Screenshot" (Samsung, Pixel and most
+  phones) or that SigLIP labelled as a screenshot. Default: older than 30 days
+  (Settings → Screenshots, 7–180 days, can be turned off).
+- Screenshots with a QR code or barcode (tickets, boarding passes, vouchers) are shown in a
+  separate section and are **not** pre-marked. Detection uses Google ML Kit barcode scanning:
+  free, the model ships inside the app (adds ~2–3 MB), runs on the phone.
+  Screenshots of documents without a code aren't set aside (no reliable signal without text
+  recognition).
+- Screenshots in events still waiting for review are left to the event review.
+- New shared parts, reused by the next branches:
+  - **Cleanup review screen**: sections of photos with one-tap remove/keep, "Remove all" and
+    "Keep all" per section, tap a photo to view it. **Apply** trashes the marked files (one
+    Android confirmation, logged in History) and remembers every unmarked file as "keep", so
+    it isn't suggested again by the same rule. Leaving the screen without Apply changes nothing.
+  - **"Clean up" card** on the events screen with each rule's count and size, recounted after
+    every scan.
+  - Table `review_decisions` (database v8) for the "keep" answers.
+- Notification at most once a week ("23 old screenshots to review"), on the "Ready for
+  review" channel, only when there is something to remove.
+- Protected files are never shown.
+- Not covered by unit tests (database queries and screens); needs checking on the phone.

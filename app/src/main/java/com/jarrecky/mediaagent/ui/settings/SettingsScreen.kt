@@ -128,6 +128,21 @@ fun SettingsScreen(onBack: () -> Unit, onOpenCategories: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
             )
 
+            Section("Screenshots")
+            SwitchSetting(
+                "Suggest removing old screenshots",
+                st.screenshotsEnabled,
+                help = "Once a week at most, a notification lists screenshots older than ${st.screenshotDays} days. " +
+                    "Those with a QR code or barcode (tickets, passes) are set aside and kept unless you remove them.",
+            ) { v -> update { it.copy(screenshotsEnabled = v) } }
+            if (st.screenshotsEnabled) {
+                SliderSetting(
+                    title = "Older than",
+                    value = st.screenshotDays.toFloat(), range = 7f..180f, steps = 0,
+                    display = { "${it.toInt()} days" },
+                ) { v -> update { it.copy(screenshotDays = v.toInt()) } }
+            }
+
             Section("Places not suggested")
             if (st.ignoredPlaces.isEmpty()) {
                 Text(

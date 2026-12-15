@@ -13,8 +13,9 @@ import androidx.room.withTransaction
     entities = [
         MediaEntity::class, EventEntity::class, CompressionTaskEntity::class, VideoChoiceEntity::class,
         VideoCategoryEntity::class, CategoryExampleEntity::class, ActionLogEntity::class,
+        ReviewDecisionEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
@@ -23,6 +24,7 @@ import androidx.room.withTransaction
         AutoMigration(from = 4, to = 5),
         AutoMigration(from = 5, to = 6),
         AutoMigration(from = 6, to = 7),
+        AutoMigration(from = 7, to = 8),
     ],
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -32,6 +34,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun videoChoices(): VideoChoiceDao
     abstract fun categories(): CategoryDao
     abstract fun actionLog(): ActionLogDao
+    abstract fun reviewDecisions(): ReviewDecisionDao
 
     /** v3 replaced the built-in video labels with learning from the user's own choices. */
     @DeleteColumn(tableName = "media", columnName = "videoKind")

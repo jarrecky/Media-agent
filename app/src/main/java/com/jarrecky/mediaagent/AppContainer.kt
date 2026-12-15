@@ -13,7 +13,9 @@ import com.jarrecky.mediaagent.platform.ai.AiAnalyzer
 import com.jarrecky.mediaagent.platform.ai.ModelManager
 import com.jarrecky.mediaagent.platform.ai.VideoFingerprinter
 import com.jarrecky.mediaagent.work.Notifier
+import com.jarrecky.mediaagent.work.CleanupSources
 import com.jarrecky.mediaagent.work.ScanEngine
+import com.jarrecky.mediaagent.platform.CodeDetector
 import com.jarrecky.mediaagent.work.WorkScheduler
 
 /** Hand-rolled dependency container; the app is small enough not to need Hilt. */
@@ -28,6 +30,7 @@ class AppContainer(context: Context) {
     val placeNamer = PlaceNamer(app)
     val models = ModelManager(app)
     val protection = ProtectionChecker(app, settings, db)
+    val cleanup = CleanupSources(db, settings, protection)
     val photoAnalyzer = PhotoAnalyzer(app)
     val fingerprinter = VideoFingerprinter(app, models, photoAnalyzer)
     val scanEngine = ScanEngine(
@@ -36,5 +39,7 @@ class AppContainer(context: Context) {
         queueCompression = { WorkScheduler.queueCompression(app, settings.current().compressOnlyWhenIdle) },
         setDateTaken = actions::setDateTaken,
         protection = protection,
+        cleanup = cleanup,
+        codes = CodeDetector(),
     )
 }

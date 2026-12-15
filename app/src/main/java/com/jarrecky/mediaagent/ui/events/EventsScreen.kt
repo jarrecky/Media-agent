@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.jarrecky.mediaagent.MediaAgentApp
 import com.jarrecky.mediaagent.data.db.CompressionTaskEntity
+import com.jarrecky.mediaagent.domain.cleanup.CleanupRule
 import com.jarrecky.mediaagent.data.db.EventEntity
 import com.jarrecky.mediaagent.data.db.EventStatus
 import com.jarrecky.mediaagent.data.db.TaskStatus
@@ -73,6 +74,7 @@ fun EventsScreen(
     onOpenCleanup: () -> Unit,
     onOpenOldVideos: () -> Unit,
     onOpenHistory: () -> Unit,
+    onOpenCleanupRule: (CleanupRule) -> Unit,
 ) {
     val context = LocalContext.current
     val container = remember { MediaAgentApp.container(context) }
@@ -91,6 +93,12 @@ fun EventsScreen(
         (it.status == TaskStatus.QUEUED || it.status == TaskStatus.RUNNING) && it.source == CompressionTaskEntity.SOURCE_EVENT
     }
     val oldToCheck = tasks.count { it.source == CompressionTaskEntity.SOURCE_AGE_RULE && it.status == TaskStatus.DONE }
+
+    // Library-wide cleanup suggestions, recounted after each scan.
+    var cleanupCounts by remember { mutableStateOf<Map<CleanupRule, Pair<Int, Long>>>(emptyMap()) }
+    LaunchedEffect(scanState.busy) {
+        if (!scanState.busy) cleanupCounts = CleanupRule.entries.associateWith { container.cleanup.suggested(it) }.filterValues { it.first > 0 }
+    }
 
     // Tell the user when a scan they could see finishes.
     var wasBusy by remember { mutableStateOf(false) }
@@ -164,6 +172,22 @@ fun EventsScreen(
                     queuedVideos = queuedCount,
                     onOpenCleanup = onOpenCleanup,
                 )
+            }
+            if (cleanupCounts.isNotEmpty()) {
+                item {
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Clean up", style = MaterialTheme.typography.titleMedium)
+                            cleanupCounts.forEach { (rule, value) ->
+                                val (count, bytes) = value
+                                Row(Modifier.fillMaxWidth().clickable { onOpenCleanupRule(rule) }.padding(vertical = 6.dp)) {
+                                    Text("${rule.title}: $count", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                                    Text(formatBytes(bytes), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                        }
+                    }
+                }
             }
             if (oldToCheck > 0) {
                 item {

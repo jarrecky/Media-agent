@@ -27,6 +27,8 @@ import com.jarrecky.mediaagent.platform.MediaStoreScanner
 import com.jarrecky.mediaagent.platform.PhotoAnalyzer
 import com.jarrecky.mediaagent.platform.PlaceNamer
 import com.jarrecky.mediaagent.platform.ProtectionChecker
+import com.jarrecky.mediaagent.platform.CodeDetector
+import com.jarrecky.mediaagent.domain.cleanup.CleanupRule
 import com.jarrecky.mediaagent.platform.ai.AiAnalyzer
 import com.jarrecky.mediaagent.platform.ai.ModelManager
 import com.jarrecky.mediaagent.ui.formatDateRange
@@ -57,6 +59,8 @@ class ScanEngine(
     /** Sets "date taken" on a file this app created. */
     private val setDateTaken: (Uri, Long) -> Boolean = { _, _ -> false },
     private val protection: ProtectionChecker? = null,
+    private val cleanup: CleanupSources? = null,
+    private val codes: CodeDetector? = null,
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
 ) {
 
@@ -107,7 +111,8 @@ class ScanEngine(
         detectEvents(now)
         val analysed = analyzePending(deadline)
         val oldVideosDone = analysed && applyAgeRule(now, deadline)
-        val finished = analysed && oldVideosDone
+        val screenshotsDone = oldVideosDone && prepareScreenshots(now, deadline)
+        val finished = analysed && oldVideosDone && screenshotsDone
         report(ScanProgress(ScanPhase.FINISHING))
         notifyPending(now)
         return finished
@@ -371,6 +376,34 @@ class ScanEngine(
         frames.forEach { it.recycle() }
         fingerprint?.let { db.media().setVideoEmbedding(m.id, Vectors.toBytes(it)) }
         return fingerprint
+    }
+
+    /**
+     * Looks for QR codes and barcodes in old screenshots (those are set aside), then, at most
+     * once a week, tells the user how many old screenshots are waiting.
+     */
+    private suspend fun prepareScreenshots(now: Long, deadline: Long): Boolean {
+        val s = settings.current()
+        val sources = cleanup ?: return true
+        if (!s.screenshotsEnabled) return true
+        val unchecked = db.media().screenshotCandidates(now - s.screenshotDays * DAY).filter { it.hasCode == null }
+        for (m in unchecked) {
+            if (System.currentTimeMillis() > deadline) return false
+            val bitmap = analyzer.loadThumbnail(Uri.parse(m.uri)) ?: continue
+            try {
+                db.media().setHasCode(m.id, codes?.hasCode(bitmap) ?: false)
+            } finally {
+                bitmap.recycle()
+            }
+        }
+        val state = settings.currentScanState()
+        if (now - state.screenshotsNotifiedAt >= 7 * DAY) {
+            val (count, bytes) = sources.suggested(CleanupRule.SCREENSHOTS, now)
+            if (count > 0 && notifier.notifyCleanup(CleanupRule.SCREENSHOTS, count, bytes)) {
+                settings.updateScanState { it.copy(screenshotsNotifiedAt = now) }
+            }
+        }
+        return true
     }
 
     private suspend fun applySuggestions(eventId: Long) {

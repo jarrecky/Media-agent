@@ -56,6 +56,9 @@ data class UserSettings(
     val protectedFolders: List<String> = emptyList(),
     /** Video categories whose matching videos are protected. */
     val protectedCategoryIds: Set<Long> = emptySet(),
+    /** Suggest removing screenshots older than [screenshotDays]. */
+    val screenshotsEnabled: Boolean = true,
+    val screenshotDays: Int = 30,
 )
 
 @Serializable
@@ -77,6 +80,8 @@ data class ScanState(
     val placeNamesVersion: Int = 0,
     /** Compressed copies made before dates were kept have had their "date taken" fixed. */
     val compressedDatesRepaired: Boolean = false,
+    /** Last "screenshots to review" notification. */
+    val screenshotsNotifiedAt: Long = 0,
 )
 
 class SettingsRepository(private val context: Context) {
@@ -107,6 +112,9 @@ class SettingsRepository(private val context: Context) {
         val protectFavorites = booleanPreferencesKey("protect_favorites")
         val protectedFolders = stringSetPreferencesKey("protected_folders")
         val protectedCategories = stringSetPreferencesKey("protected_categories")
+        val screenshotsEnabled = booleanPreferencesKey("screenshots_enabled")
+        val screenshotDays = intPreferencesKey("screenshot_days")
+        val screenshotsNotifiedAt = longPreferencesKey("scan_screenshots_notified_at")
 
         val forwardAdded = longPreferencesKey("scan_forward_added")
         val backlogCursor = longPreferencesKey("scan_backlog_cursor")
@@ -132,6 +140,7 @@ class SettingsRepository(private val context: Context) {
             homeComputedAt = p[K.homeComputedAt] ?: 0,
             placeNamesVersion = p[K.placeNamesVersion] ?: 0,
             compressedDatesRepaired = p[K.compressedDatesRepaired] ?: false,
+            screenshotsNotifiedAt = p[K.screenshotsNotifiedAt] ?: 0,
         )
     }
 
@@ -165,6 +174,8 @@ class SettingsRepository(private val context: Context) {
             p[K.protectFavorites] = s.protectFavorites
             p[K.protectedFolders] = s.protectedFolders.toSet()
             p[K.protectedCategories] = s.protectedCategoryIds.map { it.toString() }.toSet()
+            p[K.screenshotsEnabled] = s.screenshotsEnabled
+            p[K.screenshotDays] = s.screenshotDays
         }
     }
 
@@ -181,6 +192,7 @@ class SettingsRepository(private val context: Context) {
                     homeComputedAt = p[K.homeComputedAt] ?: 0,
                     placeNamesVersion = p[K.placeNamesVersion] ?: 0,
                     compressedDatesRepaired = p[K.compressedDatesRepaired] ?: false,
+            screenshotsNotifiedAt = p[K.screenshotsNotifiedAt] ?: 0,
                 ),
             )
             p[K.forwardAdded] = s.forwardAddedSec
@@ -192,6 +204,7 @@ class SettingsRepository(private val context: Context) {
             p[K.homeComputedAt] = s.homeComputedAt
             p[K.placeNamesVersion] = s.placeNamesVersion
             p[K.compressedDatesRepaired] = s.compressedDatesRepaired
+            p[K.screenshotsNotifiedAt] = s.screenshotsNotifiedAt
         }
     }
 
@@ -225,6 +238,8 @@ class SettingsRepository(private val context: Context) {
             protectFavorites = p[K.protectFavorites] ?: true,
             protectedFolders = p[K.protectedFolders]?.sorted() ?: emptyList(),
             protectedCategoryIds = p[K.protectedCategories]?.mapNotNull { it.toLongOrNull() }?.toSet() ?: emptySet(),
+            screenshotsEnabled = p[K.screenshotsEnabled] ?: true,
+            screenshotDays = p[K.screenshotDays] ?: 30,
         )
     }
 

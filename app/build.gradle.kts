@@ -83,6 +83,7 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.mediapipe.tasks.vision)
     implementation(libs.onnxruntime.android)
+    implementation(libs.mlkit.barcode.scanning)
 
     testImplementation(libs.junit)
 }

@@ -29,6 +29,22 @@ interface MediaDao {
     @Query("SELECT * FROM media WHERE generated = 1 AND isVideo = 1")
     suspend fun generatedVideos(): List<MediaEntity>
 
+    /**
+     * Screenshots taken before [cutoff] that the user hasn't chosen to keep, outside events that
+     * are still waiting for review (those are handled there).
+     */
+    @Query(
+        "SELECT * FROM media WHERE isVideo = 0 AND generated = 0 AND takenAt < :cutoff " +
+            "AND (displayName LIKE 'Screenshot%' OR contentKind = 'SCREENSHOT') " +
+            "AND id NOT IN (SELECT mediaId FROM review_decisions WHERE rule = 'SCREENSHOTS') " +
+            "AND (eventId IS NULL OR eventId NOT IN (SELECT id FROM events WHERE status IN ('NEEDS_REVIEW', 'ANALYZING'))) " +
+            "ORDER BY takenAt",
+    )
+    suspend fun screenshotCandidates(cutoff: Long): List<MediaEntity>
+
+    @Query("UPDATE media SET hasCode = :hasCode WHERE id = :id")
+    suspend fun setHasCode(id: Long, hasCode: Boolean)
+
     @Query("SELECT * FROM media WHERE id = :id")
     suspend fun get(id: Long): MediaEntity?
 
@@ -235,4 +251,13 @@ interface ActionLogDao {
 
     @Query("UPDATE action_log SET undoneAt = :at WHERE id = :id")
     suspend fun markUndone(id: Long, at: Long)
+}
+
+@Dao
+interface ReviewDecisionDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(decisions: List<ReviewDecisionEntity>)
+
+    @Query("DELETE FROM review_decisions WHERE rule = :rule")
+    suspend fun forgetRule(rule: String)
 }

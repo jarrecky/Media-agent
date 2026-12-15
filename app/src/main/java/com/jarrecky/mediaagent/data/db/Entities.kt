@@ -43,6 +43,8 @@ data class MediaEntity(
     val videoEmbedding: ByteArray? = null,
     /** The old-videos rule has already decided about this video (reset when the rule or categories change). */
     @ColumnInfo(defaultValue = "0") val ruleChecked: Boolean = false,
+    /** Contains a QR code or barcode (ticket, boarding pass...). Null until checked. */
+    val hasCode: Boolean? = null,
 )
 
 /** A compression level the user applied to a video: the examples the app learns from. */
@@ -163,4 +165,14 @@ data class ActionLogEntity(
     /** JSON, see [com.jarrecky.mediaagent.data.log.ActionPayload]. */
     val payload: String,
     val undoneAt: Long? = null,
+)
+
+/** "Keep this" answers to cleanup suggestions, so the same file isn't suggested again by that rule. */
+@Entity(tableName = "review_decisions", primaryKeys = ["mediaId", "rule"])
+data class ReviewDecisionEntity(
+    val mediaId: Long,
+    /** [com.jarrecky.mediaagent.domain.cleanup.CleanupRule] name. */
+    val rule: String,
+    val decision: String,
+    val decidedAt: Long,
 )

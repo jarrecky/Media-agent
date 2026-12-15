@@ -14,6 +14,7 @@ import androidx.core.content.ContextCompat
 import com.jarrecky.mediaagent.MainActivity
 import com.jarrecky.mediaagent.R
 import com.jarrecky.mediaagent.data.db.EventEntity
+import com.jarrecky.mediaagent.domain.cleanup.CleanupRule
 import com.jarrecky.mediaagent.ui.formatBytes
 import com.jarrecky.mediaagent.ui.formatDateRange
 
@@ -103,6 +104,29 @@ class Notifier(private val context: Context) {
         post(NOTIFICATION_OLD_VIDEOS, notification)
     }
 
+    /** "23 old screenshots to review" and similar, for the library-wide cleanup rules. */
+    fun notifyCleanup(rule: CleanupRule, count: Int, bytes: Long): Boolean {
+        val title = when (rule) {
+            CleanupRule.SCREENSHOTS -> "$count old ${plural(count, "screenshot")} to review"
+        }
+        val text = "${formatBytes(bytes)} could be freed. Tap to check them; nothing is removed without you."
+        val notification = NotificationCompat.Builder(context, CHANNEL_REVIEW)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setContentIntent(openAppWithRule(rule))
+            .setAutoCancel(true)
+            .build()
+        return post(NOTIFICATION_CLEANUP_BASE + rule.ordinal, notification)
+    }
+
+    private fun openAppWithRule(rule: CleanupRule): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .putExtra(MainActivity.EXTRA_OPEN_CLEANUP_RULE, rule.name)
+        return PendingIntent.getActivity(context, REQUEST_CLEANUP_RULE_BASE + rule.ordinal, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    }
+
     fun compressionProgress(current: Int, total: Int, name: String) =
         NotificationCompat.Builder(context, CHANNEL_COMPRESSION)
             .setSmallIcon(R.drawable.ic_notification)
@@ -143,6 +167,8 @@ class Notifier(private val context: Context) {
         const val NOTIFICATION_MODEL_DOWNLOAD = 3
         const val NOTIFICATION_SCAN = 4
         const val NOTIFICATION_OLD_VIDEOS = 5
+        private const val NOTIFICATION_CLEANUP_BASE = 100
+        private const val REQUEST_CLEANUP_RULE_BASE = -100
         private const val REQUEST_OLD_VIDEOS = -2
         private const val NOTIFICATION_EVENT_BASE = 1000
         private const val REQUEST_CLEANUP = -1
