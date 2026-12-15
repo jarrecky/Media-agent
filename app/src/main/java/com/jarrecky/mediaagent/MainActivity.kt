@@ -24,6 +24,7 @@ import com.jarrecky.mediaagent.ui.categories.CategoriesScreen
 import com.jarrecky.mediaagent.ui.cleanup.CleanupScreen
 import com.jarrecky.mediaagent.ui.events.EventsScreen
 import com.jarrecky.mediaagent.ui.history.HistoryScreen
+import com.jarrecky.mediaagent.ui.storage.StorageScreen
 import com.jarrecky.mediaagent.ui.cleanuprule.CleanupRuleScreen
 import com.jarrecky.mediaagent.domain.cleanup.CleanupRule
 import com.jarrecky.mediaagent.ui.oldvideos.OldVideosScreen
@@ -42,6 +43,7 @@ import kotlinx.serialization.Serializable
 @Serializable object CategoriesRoute
 @Serializable object OldVideosRoute
 @Serializable object HistoryRoute
+@Serializable object StorageRoute
 @Serializable data class CleanupRuleRoute(val rule: String)
 
 class MainActivity : ComponentActivity() {
@@ -106,6 +108,7 @@ class MainActivity : ComponentActivity() {
                     onOpenCleanup = { nav.navigate(CleanupRoute) },
                     onOpenOldVideos = { nav.navigate(OldVideosRoute) },
                     onOpenHistory = { nav.navigate(HistoryRoute) },
+                    onOpenStorage = { nav.navigate(StorageRoute) },
                     onOpenCleanupRule = { nav.navigate(CleanupRuleRoute(it.name)) },
                 )
             }
@@ -120,6 +123,7 @@ class MainActivity : ComponentActivity() {
                 val rule = runCatching { CleanupRule.valueOf(entry.toRoute<CleanupRuleRoute>().rule) }.getOrNull()
                 if (rule != null) CleanupRuleScreen(rule, onBack = dropUnlessResumed { nav.popBackStack() })
             }
+            composable<StorageRoute> { StorageScreen(onBack = dropUnlessResumed { nav.popBackStack() }) }
             composable<HistoryRoute> { HistoryScreen(onBack = dropUnlessResumed { nav.popBackStack() }) }
             composable<OldVideosRoute> { OldVideosScreen(onBack = dropUnlessResumed { nav.popBackStack() }) }
             composable<CleanupRoute> {

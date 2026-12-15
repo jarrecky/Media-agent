@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
@@ -74,6 +75,7 @@ fun EventsScreen(
     onOpenCleanup: () -> Unit,
     onOpenOldVideos: () -> Unit,
     onOpenHistory: () -> Unit,
+    onOpenStorage: () -> Unit,
     onOpenCleanupRule: (CleanupRule) -> Unit,
 ) {
     val context = LocalContext.current
@@ -122,6 +124,7 @@ fun EventsScreen(
                             Icon(Icons.Filled.CleaningServices, contentDescription = "Compressed videos")
                         }
                     }
+                    IconButton(onClick = onOpenStorage) { Icon(Icons.Filled.Storage, contentDescription = "Storage") }
                     IconButton(onClick = onOpenHistory) { Icon(Icons.Filled.History, contentDescription = "History") }
                     IconButton(onClick = onOpenSettings) { Icon(Icons.Filled.Settings, contentDescription = "Settings") }
                 },

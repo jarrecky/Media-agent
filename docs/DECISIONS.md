@@ -213,3 +213,21 @@ Shizuku". Branches continue the stack from `claude/photo-compression`:
   "Empty now" button (with confirmation) in Settings. Android's media database is rescanned
   after each move, so galleries stay correct.
 - Restoring when the original name is taken meanwhile: the file comes back as "name (restored)".
+
+## claude/storage-analyzer — storage usage (SD Maid "Analyze storage usage")
+
+- New **Storage** screen (icon on the main screen). It is also the hub where the next branches
+  list their tools (apps, caches, leftovers, duplicate files).
+- Overview from Android's own counts (needs usage access): apps (with data and caches), photos,
+  videos, audio, other files, system, free; as a coloured bar with a legend. Without usage
+  access only used/free is shown, with a button to allow it.
+- Folders: with all files access, a walk over the whole shared storage (Android/data and
+  Android/obb are hidden from every app since Android 11; the app's recycle bin is skipped).
+  Without it, only the photos, videos and audio Android knows about. Folders show their total
+  size; tapping goes deeper; Back goes up. At the top level the 30 largest files are listed;
+  inside a folder its 100 largest files.
+- Files open in the matching app. With all files access each file has a delete button that
+  moves it to the app's recycle bin (no extra confirmation, since it's recoverable for 30
+  days from History).
+- The walk runs each time the screen opens (no stored index): simpler and always current;
+  on a big library it takes a few seconds, with a counter.
