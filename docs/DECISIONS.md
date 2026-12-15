@@ -260,3 +260,17 @@ Shizuku". Branches continue the stack from `claude/photo-compression`:
   (an accessibility service tapping through every app's settings) was **not** used: it's
   fragile across phone makers and asks for a very broad permission.
 - Clearing caches isn't logged in History: caches are rebuilt by the apps, nothing to undo.
+
+## claude/app-leftovers — leftovers of uninstalled apps (SD Maid "Remove leftovers")
+
+- New **Leftovers of removed apps** screen (Storage → Tools). Needs all files access.
+- Since Android 11, apps' private folders (Android/data, Android/obb) are hidden from every
+  other app, so leftovers there can't be found without root. What can be checked:
+  - `Android/media/<package name>` of apps that aren't installed: **certain**, pre-selected.
+  - Top-level folders of ~18 well-known apps (WhatsApp, Telegram, Viber, Signal, Tencent,
+    CamScanner, Zoom, TikTok...) when that app isn't installed: a **guess**, not pre-selected,
+    since people sometimes keep their own files there.
+- No guessing from arbitrary folder names (too risky); no list of thousands of apps like SD
+  Maid's community database.
+- Protected folders are never listed. Removed folders go to the app's recycle bin (30 days,
+  History can put them back).
