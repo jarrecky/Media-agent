@@ -131,6 +131,29 @@ class Notifier(private val context: Context) {
         return PendingIntent.getActivity(context, REQUEST_CLEANUP_RULE_BASE + rule.ordinal, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
+    fun notifyAutoCleanup(count: Int, bytes: Long) {
+        val notification = NotificationCompat.Builder(context, CHANNEL_REVIEW)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Scheduled cleanup freed ${formatBytes(bytes)}")
+            .setContentText("Moved $count items to the recycle bin. Tap to see them in History; anything can be put back for 30 days.")
+            .setStyle(NotificationCompat.BigTextStyle().bigText("Moved $count items to the recycle bin. Tap to see them in History; anything can be put back for 30 days."))
+            .setContentIntent(openApp(MainActivity.EXTRA_OPEN_HISTORY, 1, REQUEST_HISTORY))
+            .setAutoCancel(true)
+            .build()
+        post(NOTIFICATION_AUTO_CLEANUP, notification)
+    }
+
+    fun notifyAutoCleanupNeedsAccess() {
+        val notification = NotificationCompat.Builder(context, CHANNEL_REVIEW)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Scheduled cleanup didn't run")
+            .setContentText("It needs \"All files access\" to move files to the recycle bin. Tap to open Settings.")
+            .setContentIntent(openApp(MainActivity.EXTRA_OPEN_SETTINGS, 1, REQUEST_SETTINGS))
+            .setAutoCancel(true)
+            .build()
+        post(NOTIFICATION_AUTO_CLEANUP, notification)
+    }
+
     fun compressionProgress(current: Int, total: Int, name: String) =
         NotificationCompat.Builder(context, CHANNEL_COMPRESSION)
             .setSmallIcon(R.drawable.ic_notification)
@@ -171,6 +194,9 @@ class Notifier(private val context: Context) {
         const val NOTIFICATION_MODEL_DOWNLOAD = 3
         const val NOTIFICATION_SCAN = 4
         const val NOTIFICATION_OLD_VIDEOS = 5
+        const val NOTIFICATION_AUTO_CLEANUP = 6
+        private const val REQUEST_HISTORY = -3
+        private const val REQUEST_SETTINGS = -4
         private const val NOTIFICATION_CLEANUP_BASE = 100
         private const val REQUEST_CLEANUP_RULE_BASE = -100
         private const val REQUEST_OLD_VIDEOS = -2

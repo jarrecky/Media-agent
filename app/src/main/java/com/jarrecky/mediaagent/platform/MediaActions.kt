@@ -53,6 +53,12 @@ class MediaActions(private val context: Context) {
         false
     }
 
+    /** The file's full path (needed to move it with "All files access"). */
+    fun absolutePathOf(uri: Uri): String? = runCatching {
+        @Suppress("DEPRECATION")
+        resolver.query(uri, arrayOf(MediaStore.MediaColumns.DATA), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+    }.getOrNull()
+
     fun relativePathOf(uri: Uri): String? =
         resolver.query(uri, arrayOf(MediaStore.MediaColumns.RELATIVE_PATH), null, null, null)
             ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }

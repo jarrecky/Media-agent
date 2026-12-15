@@ -14,6 +14,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.jarrecky.mediaagent.domain.LatLon
 import com.jarrecky.mediaagent.domain.compression.VideoAction
 import com.jarrecky.mediaagent.domain.compression.PhotoLevel
+import com.jarrecky.mediaagent.domain.cleanup.CleanupSchedule
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -72,6 +73,8 @@ data class UserSettings(
     val photosEnabled: Boolean = false,
     val photoMonths: Int = 24,
     val photoLevel: PhotoLevel = PhotoLevel.MEDIUM,
+    /** Cleanups that run on their own (off by default). */
+    val schedule: CleanupSchedule = CleanupSchedule(),
 )
 
 @Serializable
@@ -99,6 +102,7 @@ data class ScanState(
     val duplicatesNotifiedAt: Long = 0,
     val motionNotifiedAt: Long = 0,
     val photosNotifiedAt: Long = 0,
+    val lastAutoCleanupAt: Long = 0,
 )
 
 class SettingsRepository(private val context: Context) {
@@ -143,6 +147,8 @@ class SettingsRepository(private val context: Context) {
         val photoMonths = intPreferencesKey("photo_months")
         val photoLevel = stringPreferencesKey("photo_level")
         val photosNotifiedAt = longPreferencesKey("scan_photos_notified_at")
+        val schedule = stringPreferencesKey("cleanup_schedule")
+        val lastAutoCleanupAt = longPreferencesKey("scan_last_auto_cleanup_at")
         val screenshotsNotifiedAt = longPreferencesKey("scan_screenshots_notified_at")
 
         val forwardAdded = longPreferencesKey("scan_forward_added")
@@ -174,6 +180,7 @@ class SettingsRepository(private val context: Context) {
             duplicatesNotifiedAt = p[K.duplicatesNotifiedAt] ?: 0,
             motionNotifiedAt = p[K.motionNotifiedAt] ?: 0,
             photosNotifiedAt = p[K.photosNotifiedAt] ?: 0,
+            lastAutoCleanupAt = p[K.lastAutoCleanupAt] ?: 0,
         )
     }
 
@@ -217,6 +224,7 @@ class SettingsRepository(private val context: Context) {
             p[K.photosEnabled] = s.photosEnabled
             p[K.photoMonths] = s.photoMonths
             p[K.photoLevel] = s.photoLevel.name
+            p[K.schedule] = json.encodeToString(CleanupSchedule.serializer(), s.schedule)
         }
     }
 
@@ -238,6 +246,7 @@ class SettingsRepository(private val context: Context) {
             duplicatesNotifiedAt = p[K.duplicatesNotifiedAt] ?: 0,
             motionNotifiedAt = p[K.motionNotifiedAt] ?: 0,
             photosNotifiedAt = p[K.photosNotifiedAt] ?: 0,
+            lastAutoCleanupAt = p[K.lastAutoCleanupAt] ?: 0,
                 ),
             )
             p[K.forwardAdded] = s.forwardAddedSec
@@ -254,6 +263,7 @@ class SettingsRepository(private val context: Context) {
             p[K.duplicatesNotifiedAt] = s.duplicatesNotifiedAt
             p[K.motionNotifiedAt] = s.motionNotifiedAt
             p[K.photosNotifiedAt] = s.photosNotifiedAt
+            p[K.lastAutoCleanupAt] = s.lastAutoCleanupAt
         }
     }
 
@@ -297,6 +307,7 @@ class SettingsRepository(private val context: Context) {
             photosEnabled = p[K.photosEnabled] ?: false,
             photoMonths = p[K.photoMonths] ?: 24,
             photoLevel = p[K.photoLevel]?.let { runCatching { PhotoLevel.valueOf(it) }.getOrNull() } ?: PhotoLevel.MEDIUM,
+            schedule = p[K.schedule]?.let { runCatching { json.decodeFromString(CleanupSchedule.serializer(), it) }.getOrNull() } ?: CleanupSchedule(),
         )
     }
 

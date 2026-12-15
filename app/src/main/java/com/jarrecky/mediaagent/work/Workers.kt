@@ -27,6 +27,8 @@ import com.jarrecky.mediaagent.data.db.MediaEntity
 import com.jarrecky.mediaagent.data.db.latLonOrNull
 import com.jarrecky.mediaagent.data.db.TaskStatus
 import com.jarrecky.mediaagent.domain.compression.CompressionLevel
+import com.jarrecky.mediaagent.domain.cleanup.CleanupSchedule
+import com.jarrecky.mediaagent.domain.cleanup.ScheduleFrequency
 import com.jarrecky.mediaagent.platform.MediaStoreScanner
 import com.jarrecky.mediaagent.ui.formatBytes
 import kotlinx.coroutines.CancellationException
@@ -262,12 +264,30 @@ class ModelDownloadWorker(context: Context, params: WorkerParameters) : Coroutin
     companion object { private const val TAG = "ModelDownloadWorker" }
 }
 
+/** Wakes up daily at the chosen hour; runs the scheduled cleanup when it is due. */
+class AutoCleanupWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val c = MediaAgentApp.container(applicationContext)
+        val schedule = c.settings.current().schedule
+        val now = System.currentTimeMillis()
+        if (!schedule.isDue(c.settings.currentScanState().lastAutoCleanupAt, now)) return Result.success()
+        val outcome = ScheduledCleanup(c).run()
+        c.settings.updateScanState { it.copy(lastAutoCleanupAt = now) }
+        when {
+            outcome.needsAccess -> c.notifier.notifyAutoCleanupNeedsAccess()
+            outcome.moved > 0 -> c.notifier.notifyAutoCleanup(outcome.moved, outcome.bytes)
+        }
+        return Result.success()
+    }
+}
+
 object WorkScheduler {
     const val PERIODIC_SCAN = "periodic-scan"
     const val SCAN_NOW = "scan-now"
     const val SCAN_CONTINUE = "scan-continue"
     const val TAG_MANUAL_SCAN = "manual-scan"
     const val MODEL_DOWNLOAD = "ai-model-download"
+    const val AUTO_CLEANUP = "auto-cleanup"
     const val COMPRESSION = "compression"
     const val COMPRESSION_NOW = "compression-now"
     const val PERIODIC_COMPRESSION = "periodic-compression"
@@ -340,6 +360,24 @@ object WorkScheduler {
             ExistingWorkPolicy.KEEP, // a running worker re-reads the queue after every video
             OneTimeWorkRequestBuilder<CompressionWorker>()
                 .setConstraints(compressionConstraints(compressOnlyWhenIdle))
+                .build(),
+        )
+    }
+
+    /** (Re)plans the scheduled cleanup for the chosen hour, or cancels it when it's off. */
+    fun scheduleAutoCleanup(context: Context, schedule: CleanupSchedule) {
+        val wm = WorkManager.getInstance(context)
+        if (schedule.frequency == ScheduleFrequency.OFF) {
+            wm.cancelUniqueWork(AUTO_CLEANUP)
+            return
+        }
+        val delay = schedule.delayUntilNextRun(System.currentTimeMillis(), java.time.ZoneId.systemDefault())
+        wm.enqueueUniquePeriodicWork(
+            AUTO_CLEANUP,
+            ExistingPeriodicWorkPolicy.UPDATE,
+            PeriodicWorkRequestBuilder<AutoCleanupWorker>(1, TimeUnit.DAYS)
+                .setInitialDelay(delay.toMinutes(), TimeUnit.MINUTES)
+                .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build())
                 .build(),
         )
     }

@@ -304,3 +304,22 @@ Shizuku". Branches continue the stack from `claude/photo-compression`:
 - Files shared from a cloud app, HEIF photos and other file types are skipped with a note.
 - Files the app hadn't scanned yet are read from Android's media database on the spot, so their
   date and location are known for the compressed copy.
+
+## claude/scheduled-cleanups — scheduled automatic cleanups (SD Maid "Schedule automatic cleanups")
+
+- **Off by default.** Settings → Scheduled cleanups: Off / Daily / Weekly, at a chosen hour
+  (default 03:00), plus "Run now".
+- Tasks and defaults: old screenshots (on), expired temporary photos (on), leftovers of
+  removed apps, only the *certain* ones (on), duplicate photos (off), duplicate files (off).
+  Each takes exactly what its review screen would pre-mark: protected files and "keep" answers
+  are respected, set-aside screenshots with codes and guessed leftovers are never included.
+- Everything goes to the app's **recycle bin** (30 days, put back from History; one History
+  entry per run). This needs all files access: Android's own trash requires a confirmation on
+  screen, which a background job can't show. Without the access the run does nothing and a
+  notification says why.
+- App caches aren't part of it: without root Android always shows its own confirmation.
+- Old-photo compression and motion photos aren't automatic either: they change files in place
+  and need a write confirmation on screen.
+- After a run that moved something: notification "Scheduled cleanup freed X", opening History.
+- Timing: a daily background job starting at the chosen hour (WorkManager may shift it a
+  little; battery must not be low); a weekly schedule runs when a week has passed.

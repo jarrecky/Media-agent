@@ -47,6 +47,9 @@ import com.jarrecky.mediaagent.BuildConfig
 import com.jarrecky.mediaagent.MediaAgentApp
 import com.jarrecky.mediaagent.platform.AdvancedAccess
 import com.jarrecky.mediaagent.platform.RecycleBin
+import com.jarrecky.mediaagent.domain.cleanup.CleanupSchedule
+import com.jarrecky.mediaagent.domain.cleanup.ScheduleFrequency
+import com.jarrecky.mediaagent.work.ScheduledCleanup
 import com.jarrecky.mediaagent.data.settings.IgnoredPlaces
 import com.jarrecky.mediaagent.data.settings.UserSettings
 import com.jarrecky.mediaagent.platform.ai.AiModel
@@ -204,6 +207,14 @@ fun SettingsScreen(onBack: () -> Unit, onOpenCategories: () -> Unit) {
                     display = { "${it.toInt()} months" },
                 ) { v -> update { it.copy(photoMonths = v.toInt()) } }
                 PhotoLevelSetting(st.photoLevel) { v -> update { it.copy(photoLevel = v) } }
+            }
+
+            Section("Scheduled cleanups")
+            ScheduleSection(st.schedule) { new ->
+                scope.launch {
+                    c.settings.update { it.copy(schedule = new) }
+                    WorkScheduler.scheduleAutoCleanup(context, new)
+                }
             }
 
             Section("Places not suggested")
@@ -364,6 +375,65 @@ private fun PhotoLevelSetting(current: PhotoLevel, onChange: (PhotoLevel) -> Uni
             },
             style = MaterialTheme.typography.bodySmall,
         )
+    }
+}
+
+/** Off / daily / weekly, the hour, which cleanups, and "Run now". */
+@Composable
+private fun ScheduleSection(schedule: CleanupSchedule, onChange: (CleanupSchedule) -> Unit) {
+    val context = LocalContext.current
+    val c = remember { MediaAgentApp.container(context) }
+    val scope = rememberCoroutineScope()
+    var running by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            "Runs the chosen cleanups on its own, without asking. Everything goes to the app's recycle bin first " +
+                "(${RecycleBin.KEEP_DAYS} days, put back from History). Protected files and files you chose to keep are never touched. " +
+                "Needs all files access. App caches can't be cleared automatically: Android always asks.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ScheduleFrequency.entries.forEach { f ->
+                androidx.compose.material3.FilterChip(
+                    selected = schedule.frequency == f,
+                    onClick = { onChange(schedule.copy(frequency = f)) },
+                    label = { Text(f.name.lowercase().replaceFirstChar { it.uppercase() }) },
+                )
+            }
+        }
+        if (schedule.frequency != ScheduleFrequency.OFF) {
+            SliderSetting(
+                title = "At", value = schedule.hour.toFloat(), range = 0f..23f, steps = 22,
+                display = { "%02d:00".format(it.toInt()) },
+            ) { v -> onChange(schedule.copy(hour = v.toInt())) }
+            SwitchSetting("Old screenshots", schedule.screenshots) { onChange(schedule.copy(screenshots = it)) }
+            SwitchSetting("Expired temporary photos", schedule.temporary) { onChange(schedule.copy(temporary = it)) }
+            SwitchSetting("Leftovers of removed apps", schedule.leftovers, help = "Only folders certainly left by an uninstalled app.") {
+                onChange(schedule.copy(leftovers = it))
+            }
+            SwitchSetting("Duplicate photos", schedule.photoDuplicates, help = "The same picture stored twice; the best copy stays.") {
+                onChange(schedule.copy(photoDuplicates = it))
+            }
+            SwitchSetting("Duplicate files", schedule.fileDuplicates, help = "Identical byte for byte; the first copy stays.") {
+                onChange(schedule.copy(fileDuplicates = it))
+            }
+        }
+        OutlinedButton(enabled = !running, onClick = {
+            running = true
+            scope.launch {
+                val outcome = ScheduledCleanup(c).run()
+                running = false
+                Toast.makeText(
+                    context,
+                    when {
+                        outcome.needsAccess -> "Needs all files access (see Advanced access above)."
+                        outcome.moved == 0 -> "Nothing to clean up right now."
+                        else -> "Moved ${outcome.moved} items (${formatBytes(outcome.bytes)}) to the recycle bin."
+                    },
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        }) { Text(if (running) "Cleaning up…" else "Run now") }
     }
 }
 

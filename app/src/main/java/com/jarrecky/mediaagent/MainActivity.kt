@@ -92,6 +92,8 @@ class MainActivity : ComponentActivity() {
             eventId > 0 -> deepLink.value = ReviewRoute(eventId)
             intent?.hasExtra(EXTRA_OPEN_CLEANUP) == true -> deepLink.value = CleanupRoute
             intent?.hasExtra(EXTRA_OPEN_OLD_VIDEOS) == true -> deepLink.value = OldVideosRoute
+            intent?.hasExtra(EXTRA_OPEN_HISTORY) == true -> deepLink.value = HistoryRoute
+            intent?.hasExtra(EXTRA_OPEN_SETTINGS) == true -> deepLink.value = SettingsRoute
             intent?.getStringExtra(EXTRA_OPEN_CLEANUP_RULE) != null -> deepLink.value = CleanupRuleRoute(intent.getStringExtra(EXTRA_OPEN_CLEANUP_RULE)!!)
         }
     }
@@ -161,6 +163,8 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_EVENT_ID = "event_id"
         const val EXTRA_OPEN_CLEANUP = "open_cleanup"
         const val EXTRA_OPEN_OLD_VIDEOS = "open_old_videos"
+        const val EXTRA_OPEN_HISTORY = "open_history"
+        const val EXTRA_OPEN_SETTINGS = "open_settings"
         const val EXTRA_OPEN_CLEANUP_RULE = "open_cleanup_rule"
     }
 }
