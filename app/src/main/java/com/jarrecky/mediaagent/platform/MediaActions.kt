@@ -43,6 +43,13 @@ class MediaActions(private val context: Context) {
         false
     }
 
+    /** Date shown in galleries ("date taken"). Only for files this app created. */
+    fun setDateTaken(uri: Uri, takenAt: Long): Boolean = try {
+        resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.DATE_TAKEN, takenAt) }, null, null) > 0
+    } catch (e: Exception) {
+        false
+    }
+
     fun relativePathOf(uri: Uri): String? =
         resolver.query(uri, arrayOf(MediaStore.MediaColumns.RELATIVE_PATH), null, null, null)
             ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
@@ -68,6 +75,8 @@ class MediaActions(private val context: Context) {
             resolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } }
                 ?: error("Cannot open output")
             resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            // Publishing triggers a rescan of the file; set the date again in case it was replaced.
+            setDateTaken(uri, takenAt)
             uri
         } catch (e: Exception) {
             resolver.delete(uri, null, null)

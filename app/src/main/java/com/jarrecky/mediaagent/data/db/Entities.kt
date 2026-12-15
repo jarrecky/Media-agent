@@ -54,6 +54,9 @@ data class VideoChoiceEntity(
     val decidedAt: Long,
 )
 
+fun MediaEntity.latLonOrNull(): com.jarrecky.mediaagent.domain.LatLon? =
+    if (latitude != null && longitude != null) com.jarrecky.mediaagent.domain.LatLon(latitude, longitude) else null
+
 enum class Suggestion { BLURRY, DUPLICATE, EYES_CLOSED }
 
 enum class EventStatus {

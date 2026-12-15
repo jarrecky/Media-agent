@@ -31,6 +31,12 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.coroutines.resume
 import kotlin.math.abs
+import androidx.media3.common.Metadata
+import androidx.media3.container.Mp4LocationData
+import androidx.media3.container.Mp4TimestampData
+import androidx.media3.transformer.InAppMp4Muxer
+import com.jarrecky.mediaagent.domain.Geo
+import com.jarrecky.mediaagent.domain.LatLon
 import kotlin.coroutines.resumeWithException
 
 /**
@@ -69,7 +75,7 @@ class VideoCompressor(private val context: Context) {
      * audio track if the source had one) and be as long as the source. Returns the problem, or
      * null when the file looks right.
      */
-    fun verify(file: File, source: SourceInfo): String? {
+    fun verify(file: File, source: SourceInfo, takenAt: Long? = null, location: LatLon? = null): String? {
         val extractor = MediaExtractor()
         val retriever = MediaMetadataRetriever()
         return try {
@@ -84,6 +90,10 @@ class VideoCompressor(private val context: Context) {
                 abs(duration - source.durationMs) > tolerance -> "length ${duration / 1000}s instead of ${source.durationMs / 1000}s"
                 // The first frame must decode; damaged files often fail here.
                 retriever.getFrameAtTime(0) == null -> "first frame can't be decoded"
+                takenAt != null && takenAt > 0 && !sameMoment(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE), takenAt) ->
+                    "recording date wasn't kept"
+                location != null && Geo.parseIso6709(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_LOCATION)) == null ->
+                    "location wasn't kept"
                 else -> null
             }
         } catch (e: Exception) {
@@ -94,12 +104,32 @@ class VideoCompressor(private val context: Context) {
         }
     }
 
+    /** Replaces whatever date/location the muxer would write with the original's. */
+    private fun keepOriginalMetadata(entries: MutableSet<Metadata.Entry>, takenAt: Long?, location: LatLon?) {
+        if (takenAt != null && takenAt > 0) {
+            entries.removeAll { it is Mp4TimestampData }
+            val seconds = Mp4TimestampData.unixTimeToMp4TimeSeconds(takenAt)
+            entries.add(Mp4TimestampData(seconds, seconds))
+        }
+        if (location != null) {
+            entries.removeAll { it is Mp4LocationData }
+            entries.add(Mp4LocationData(location.lat.toFloat(), location.lon.toFloat()))
+        }
+    }
+
     /** Suspends until done; cancelling the coroutine cancels the export. */
+    /**
+     * @param takenAt when the original was recorded (epoch ms), written into the copy's MP4
+     *   header so galleries show it on the original's date, not the day it was compressed.
+     * @param location where it was recorded, written into the copy so it keeps its place on maps.
+     */
     suspend fun compress(
         input: Uri,
         output: File,
         level: CompressionLevel,
         source: SourceInfo,
+        takenAt: Long?,
+        location: LatLon?,
         onProgress: (Int) -> Unit = {},
     ): ExportResult {
         val target = level.targetFor(source.width, source.height, source.bitrate)
@@ -117,6 +147,7 @@ class VideoCompressor(private val context: Context) {
         return withContext(Dispatchers.Main) {
             suspendCancellableCoroutine { cont ->
                 val transformer = Transformer.Builder(context)
+                    .setMuxerFactory(InAppMp4Muxer.Factory { entries -> keepOriginalMetadata(entries, takenAt, location) })
                     .setVideoMimeType(mime)
                     .setEncoderFactory(
                         DefaultEncoderFactory.Builder(context)
@@ -152,6 +183,22 @@ class VideoCompressor(private val context: Context) {
                 transformer.start(edited, output.absolutePath)
                 handler.postDelayed(poll, 1_000)
             }
+        }
+    }
+
+    companion object {
+        /**
+         * MediaMetadataRetriever reports the MP4 date as e.g. "20261115T164556.000Z" (UTC).
+         * True when it is within 2 seconds of [takenAt] (MP4 stores whole seconds).
+         */
+        fun sameMoment(mp4Date: String?, takenAt: Long): Boolean {
+            if (mp4Date.isNullOrBlank()) return false
+            val parsed = runCatching {
+                java.text.SimpleDateFormat("yyyyMMdd'T'HHmmss.SSS'Z'", java.util.Locale.US)
+                    .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+                    .parse(mp4Date)?.time
+            }.getOrNull() ?: return false
+            return abs(parsed - takenAt) <= 2_000
         }
     }
 }

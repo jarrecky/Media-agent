@@ -68,6 +68,8 @@ data class ScanState(
     val backlogNotifCount: Int = 0,
     val homeComputedAt: Long = 0,
     val placeNamesVersion: Int = 0,
+    /** Compressed copies made before dates were kept have had their "date taken" fixed. */
+    val compressedDatesRepaired: Boolean = false,
 )
 
 class SettingsRepository(private val context: Context) {
@@ -104,6 +106,7 @@ class SettingsRepository(private val context: Context) {
         val notifCount = intPreferencesKey("scan_notif_count")
         val homeComputedAt = longPreferencesKey("scan_home_computed_at")
         val placeNamesVersion = intPreferencesKey("scan_place_names_version")
+        val compressedDatesRepaired = booleanPreferencesKey("scan_compressed_dates_repaired")
     }
 
     val settings: Flow<UserSettings> = context.dataStore.data.map(::settingsFrom)
@@ -118,6 +121,7 @@ class SettingsRepository(private val context: Context) {
             backlogNotifCount = p[K.notifCount] ?: 0,
             homeComputedAt = p[K.homeComputedAt] ?: 0,
             placeNamesVersion = p[K.placeNamesVersion] ?: 0,
+            compressedDatesRepaired = p[K.compressedDatesRepaired] ?: false,
         )
     }
 
@@ -163,6 +167,7 @@ class SettingsRepository(private val context: Context) {
                     backlogNotifCount = p[K.notifCount] ?: 0,
                     homeComputedAt = p[K.homeComputedAt] ?: 0,
                     placeNamesVersion = p[K.placeNamesVersion] ?: 0,
+                    compressedDatesRepaired = p[K.compressedDatesRepaired] ?: false,
                 ),
             )
             p[K.forwardAdded] = s.forwardAddedSec
@@ -173,6 +178,7 @@ class SettingsRepository(private val context: Context) {
             p[K.notifCount] = s.backlogNotifCount
             p[K.homeComputedAt] = s.homeComputedAt
             p[K.placeNamesVersion] = s.placeNamesVersion
+            p[K.compressedDatesRepaired] = s.compressedDatesRepaired
         }
     }
 

@@ -32,5 +32,6 @@ class AppContainer(context: Context) {
         db, settings, scanner, photoAnalyzer, placeNamer, notifier, models,
         aiFactory = { AiAnalyzer(app, models) },
         queueCompression = { WorkScheduler.queueCompression(app, settings.current().compressOnlyWhenIdle) },
+        setDateTaken = actions::setDateTaken,
     )
 }

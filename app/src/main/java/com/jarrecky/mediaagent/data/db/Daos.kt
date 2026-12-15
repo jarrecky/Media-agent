@@ -25,6 +25,10 @@ interface MediaDao {
     @Query("SELECT * FROM media WHERE eventId = :eventId ORDER BY takenAt")
     fun observeForEvent(eventId: Long): Flow<List<MediaEntity>>
 
+    /** Compressed copies this app created. */
+    @Query("SELECT * FROM media WHERE generated = 1 AND isVideo = 1")
+    suspend fun generatedVideos(): List<MediaEntity>
+
     @Query("SELECT * FROM media WHERE id = :id")
     suspend fun get(id: Long): MediaEntity?
 

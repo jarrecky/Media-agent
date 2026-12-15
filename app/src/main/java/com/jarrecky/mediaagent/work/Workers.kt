@@ -24,6 +24,7 @@ import com.jarrecky.mediaagent.AppContainer
 import com.jarrecky.mediaagent.MediaAgentApp
 import com.jarrecky.mediaagent.data.db.CompressionTaskEntity
 import com.jarrecky.mediaagent.data.db.MediaEntity
+import com.jarrecky.mediaagent.data.db.latLonOrNull
 import com.jarrecky.mediaagent.data.db.TaskStatus
 import com.jarrecky.mediaagent.domain.compression.CompressionLevel
 import com.jarrecky.mediaagent.platform.MediaStoreScanner
@@ -145,12 +146,14 @@ class CompressionWorker(context: Context, params: WorkerParameters) : CoroutineW
             val out = File.createTempFile("compress-${task.mediaId}-", ".mp4", applicationContext.cacheDir)
             try {
                 val info = c.compressor.probe(source) ?: error("Cannot read video")
+                val original = c.db.media().get(task.mediaId)
                 val level = CompressionLevel.valueOf(task.level)
                 setProgress(progressData(task.mediaId, 0))
                 val result = coroutineScope {
                     val percent = MutableStateFlow(0)
                     val reporter = launch { percent.collect { setProgress(progressData(task.mediaId, it)) } }
-                    c.compressor.compress(source, out, level, info) { percent.value = it }.also { reporter.cancel() }
+                    c.compressor.compress(source, out, level, info, original?.takenAt, original?.latLonOrNull()) { percent.value = it }
+                        .also { reporter.cancel() }
                 }
 
                 val newSize = out.length()
@@ -158,7 +161,7 @@ class CompressionWorker(context: Context, params: WorkerParameters) : CoroutineW
                     "${result.width}x${result.height}, ${result.averageVideoBitrate / 1000} kbps"
                 Log.i(TAG, "${task.displayName}: ${task.originalBytes} -> $newSize bytes ($encoder)")
                 if (newSize <= 0) error("The encoder produced an empty file ($encoder)")
-                c.compressor.verify(out, info)?.let { problem -> error("Compressed copy failed the check: $problem ($encoder)") }
+                c.compressor.verify(out, info, original?.takenAt, original?.latLonOrNull())?.let { problem -> error("Compressed copy failed the check: $problem ($encoder)") }
                 if (newSize >= task.originalBytes * 0.9) {
                     // Already efficiently encoded; keeping two copies would waste space.
                     val pct = newSize * 100 / task.originalBytes
@@ -173,7 +176,6 @@ class CompressionWorker(context: Context, params: WorkerParameters) : CoroutineW
                     continue
                 }
                 val path = c.actions.relativePathOf(source) ?: "Movies/"
-                val original = c.db.media().get(task.mediaId)
                 val name = task.displayName.substringBeforeLast('.') + MediaStoreScanner.COMPRESSED_SUFFIX + ".mp4"
                 val newUri = c.actions.insertVideo(out, name, path, original?.takenAt ?: now())
                     ?: error("Could not save compressed video")

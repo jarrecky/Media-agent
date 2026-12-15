@@ -53,6 +53,8 @@ class ScanEngine(
     private val aiFactory: () -> AiAnalyzer,
     /** Starts the compression worker after new videos were queued. */
     private val queueCompression: suspend () -> Unit,
+    /** Sets "date taken" on a file this app created. */
+    private val setDateTaken: (Uri, Long) -> Boolean = { _, _ -> false },
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
 ) {
 
@@ -92,6 +94,7 @@ class ScanEngine(
         found = 0
         removeEmptyEvents()
         renamePendingEventsOnce()
+        repairCompressedDatesOnce()
         val deadline = System.currentTimeMillis() + budgetMs
         report(ScanProgress(ScanPhase.HOME))
         ensureHome(now)
@@ -123,6 +126,19 @@ class ScanEngine(
             }
         }
         settings.updateScanState { it.copy(placeNamesVersion = PLACE_NAMES_VERSION) }
+    }
+
+    /**
+     * Copies compressed before the original's date was written into them may show up in
+     * galleries on the day they were compressed. Put the original's date back, once.
+     * (Their GPS can't be added without re-encoding; it was never in those files.)
+     */
+    private suspend fun repairCompressedDatesOnce() {
+        if (settings.currentScanState().compressedDatesRepaired) return
+        for (copy in db.media().generatedVideos()) {
+            if (copy.takenAt > 0) setDateTaken(Uri.parse(copy.uri), copy.takenAt)
+        }
+        settings.updateScanState { it.copy(compressedDatesRepaired = true) }
     }
 
     private suspend fun removeEmptyEvents() {
