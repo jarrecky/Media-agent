@@ -76,6 +76,27 @@
             </intent-filter>
         </activity>
 
+        <!-- "Share → Compress (Media Agent)" from the gallery. -->
+        <activity
+            android:name=".CompressActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="@string/share_compress"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
+        </activity>
+
         <!-- WorkManager's foreground service needs the types the compression worker uses. -->
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"

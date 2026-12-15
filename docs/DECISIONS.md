@@ -289,3 +289,18 @@ Shizuku". Branches continue the stack from `claude/photo-compression`:
   (30 days, History can put them back).
 - The search runs each time the screen opens; on a large storage this can take a while
   (status shown).
+
+## claude/share-compress — compress chosen photos and videos (SD Maid "Compress images and videos")
+
+- Automatic compression already existed (old videos rule, old photos rule, event videos);
+  what was missing is compressing **files the user picks**. From any gallery: Share →
+  **"Compress (Media Agent)"**, a small dialog with a level for photos and one for videos.
+- Photos (JPEG only): compressed **right away, in place**, exactly like the old-photos rule
+  (one Android write confirmation, backup, checks for date/GPS/proportions, undo in History
+  for 7 days). Photos that wouldn't get smaller are left as they are and reported.
+- Videos: added to the compression queue at the chosen level; compressed while charging (and
+  idle, per settings); originals go to the trash only after confirming on the Compressed
+  videos screen, as with event videos. Date and GPS are kept (first branch of this round).
+- Files shared from a cloud app, HEIF photos and other file types are skipped with a note.
+- Files the app hadn't scanned yet are read from Android's media database on the spot, so their
+  date and location are known for the compressed copy.

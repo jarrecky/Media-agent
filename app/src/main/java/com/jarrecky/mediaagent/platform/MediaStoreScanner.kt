@@ -124,6 +124,16 @@ class MediaStoreScanner(private val context: Context) {
         }
     }
 
+    /** One photo or video by its MediaStore id (with date and location), or null if it isn't there. */
+    fun single(id: Long): MediaEntity? {
+        for ((collection, isVideo) in listOf(imagesUri to false, videosUri to true)) {
+            resolver.query(collection, projection, "${MediaStore.MediaColumns._ID} = ?", arrayOf(id.toString()), null)?.use { c ->
+                if (c.moveToFirst()) return toEntity(c, collection, isVideo)
+            }
+        }
+        return null
+    }
+
     private fun toEntity(c: Cursor, collection: Uri, isVideo: Boolean): MediaEntity {
         val id = c.getLong(c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID))
         val uri = ContentUris.withAppendedId(collection, id)
