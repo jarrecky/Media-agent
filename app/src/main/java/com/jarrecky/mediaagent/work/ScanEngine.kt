@@ -113,7 +113,8 @@ class ScanEngine(
         val oldVideosDone = analysed && applyAgeRule(now, deadline)
         val screenshotsDone = oldVideosDone && prepareScreenshots(now, deadline)
         val temporaryDone = screenshotsDone && prepareTemporary(now, deadline)
-        val finished = analysed && oldVideosDone && screenshotsDone && temporaryDone
+        val duplicatesDone = temporaryDone && prepareDuplicates(now, deadline)
+        val finished = analysed && oldVideosDone && screenshotsDone && temporaryDone && duplicatesDone
         report(ScanProgress(ScanPhase.FINISHING))
         notifyPending(now)
         return finished
@@ -440,6 +441,40 @@ class ScanEngine(
             val (count, bytes) = sources.suggested(CleanupRule.TEMPORARY, now)
             if (count > 0 && notifier.notifyCleanup(CleanupRule.TEMPORARY, count, bytes)) {
                 settings.updateScanState { it.copy(temporaryNotifiedAt = now) }
+            }
+        }
+        return true
+    }
+
+    /**
+     * Gives every photo in the library a sharpness score and perceptual hash (a share per pass,
+     * newest first), then, at most once a week, tells the user about duplicates.
+     */
+    private suspend fun prepareDuplicates(now: Long, deadline: Long): Boolean {
+        val sources = cleanup ?: return true
+        if (!settings.current().duplicatesEnabled) return true
+        while (true) {
+            val batch = db.media().unanalysedPhotos(200)
+            if (batch.isEmpty()) break
+            for (m in batch) {
+                if (System.currentTimeMillis() > deadline) return false
+                val bitmap = analyzer.loadThumbnail(Uri.parse(m.uri), maxSide = 512)
+                if (bitmap == null) {
+                    db.media().setAnalysis(m.id, 0.0, null) // unreadable: don't try again every pass
+                    continue
+                }
+                try {
+                    analyzer.analyze(bitmap).let { db.media().setAnalysis(m.id, it.sharpness, it.hash) }
+                } finally {
+                    bitmap.recycle()
+                }
+            }
+        }
+        val state = settings.currentScanState()
+        if (now - state.duplicatesNotifiedAt >= 7 * DAY) {
+            val (count, bytes) = sources.suggested(CleanupRule.DUPLICATES, now)
+            if (count > 0 && notifier.notifyCleanup(CleanupRule.DUPLICATES, count, bytes)) {
+                settings.updateScanState { it.copy(duplicatesNotifiedAt = now) }
             }
         }
         return true

@@ -109,6 +109,7 @@ class Notifier(private val context: Context) {
         val title = when (rule) {
             CleanupRule.SCREENSHOTS -> "$count old ${plural(count, "screenshot")} to review"
             CleanupRule.TEMPORARY -> "$count temporary ${plural(count, "photo")} can go"
+            CleanupRule.DUPLICATES -> "$count duplicate ${plural(count, "photo")} found"
         }
         val text = "${formatBytes(bytes)} could be freed. Tap to check them; nothing is removed without you."
         val notification = NotificationCompat.Builder(context, CHANNEL_REVIEW)

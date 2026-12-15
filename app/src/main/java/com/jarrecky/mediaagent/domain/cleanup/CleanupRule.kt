@@ -7,4 +7,7 @@ enum class CleanupRule(val title: String) {
 
     /** Photos taken only to remember something (parking spot, price tag...), after N days. */
     TEMPORARY("Temporary photos"),
+
+    /** The same picture stored more than once anywhere in the library. */
+    DUPLICATES("Duplicates"),
 }

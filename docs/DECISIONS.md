@@ -112,3 +112,24 @@ Each branch builds on the previous one (stacked), in this order:
   once a day.
 - Protected files and photos in events waiting for review are left out. "Keep" is remembered.
 - Database v9 adds media.temporary.
+
+## claude/library-duplicates — duplicates in the whole gallery (proposal 5)
+
+- Every photo gets the same sharpness score and perceptual hash as event photos. This runs in
+  the background, newest photos first, as much as fits in each scan pass, so a big library is
+  covered over several passes.
+- A duplicate is the **same picture**: hashes at most 3 of 64 bits apart and the same
+  proportions (a rotated copy counts, a crop doesn't). This catches the camera original plus
+  the copy saved from WhatsApp (smaller, recompressed, different date) and identical shots.
+  Not merely similar photos: those stay to the event review, where burst detection is looser.
+- Speed: hashes are split into four 16-bit parts and only photos sharing a part are compared.
+  With at most 3 differing bits a pair always shares a part, so nothing is missed (tested on
+  2,000 random photos). Parts shared by over 200 photos (flat black/white images) are skipped.
+- Which copy stays: the camera original (folder DCIM/Camera) first, then the highest
+  resolution, the sharpest, the oldest. It is shown first in its group marked "Kept" and is
+  never removed. The others are pre-marked.
+- At most 50 groups per visit to the screen, largest savings first.
+- Protected photos are never removed (they can be the kept copy). Photos in events waiting for
+  review, and photos the user kept before, aren't suggested.
+- Videos aren't covered (no hash for videos).
+- Notification at most once a week; can be turned off in Settings → Duplicates.

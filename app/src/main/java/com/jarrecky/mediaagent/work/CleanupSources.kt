@@ -4,6 +4,7 @@ import com.jarrecky.mediaagent.data.db.AppDatabase
 import com.jarrecky.mediaagent.data.db.MediaEntity
 import com.jarrecky.mediaagent.data.settings.SettingsRepository
 import com.jarrecky.mediaagent.domain.cleanup.CleanupRule
+import com.jarrecky.mediaagent.domain.cleanup.LibraryDuplicates
 import com.jarrecky.mediaagent.platform.ProtectionChecker
 
 /** A group of files on a cleanup screen; [preselected] ones start marked for removal. */
@@ -12,6 +13,8 @@ data class CleanupSection(
     val subtitle: String,
     val items: List<MediaEntity>,
     val preselected: Boolean,
+    /** Shown first and never removed, e.g. the copy of a duplicate group that is kept. */
+    val reference: MediaEntity? = null,
 )
 
 /** What each cleanup rule suggests right now. Protected files are never included. */
@@ -23,6 +26,37 @@ class CleanupSources(
     suspend fun sections(rule: CleanupRule, now: Long = System.currentTimeMillis()): List<CleanupSection> = when (rule) {
         CleanupRule.SCREENSHOTS -> screenshots(now)
         CleanupRule.TEMPORARY -> temporary(now)
+        CleanupRule.DUPLICATES -> duplicates()
+    }
+
+    /**
+     * Groups of the same picture, the best copy kept and the others pre-marked. Largest savings
+     * first, at most [MAX_DUPLICATE_GROUPS] groups per visit to keep the screen manageable.
+     */
+    private suspend fun duplicates(): List<CleanupSection> {
+        if (!settings.current().duplicatesEnabled) return emptyList()
+        val groups = LibraryDuplicates.groups(db.media().hashedPhotos())
+        if (groups.isEmpty()) return emptyList()
+        val kept = db.reviewDecisions().keptIds(CleanupRule.DUPLICATES.name).toSet()
+        val inPendingEvents = db.media().idsInPendingEvents().toSet()
+        val allIds = groups.flatten().map { it.id }
+        val entities = db.media().byIds(allIds).associateBy { it.id }
+        val paths = protection.relativePaths(allIds)
+        val protectedIds = protection.protectedIds(entities.values.toList())
+
+        return groups.mapNotNull { group ->
+            val keep = LibraryDuplicates.best(group) { paths[it.id]?.startsWith("DCIM/Camera", ignoreCase = true) == true }
+            val removable = group.filter {
+                it.id != keep.id && it.id !in protectedIds && it.id !in kept && it.id !in inPendingEvents
+            }.mapNotNull { entities[it.id] }
+            val reference = entities[keep.id] ?: return@mapNotNull null
+            if (removable.isEmpty()) return@mapNotNull null
+            CleanupSection(
+                "Same picture · ${group.size} copies",
+                "Keeping the copy in ${paths[keep.id]?.trimEnd('/') ?: "its folder"}; the others are marked for removal.",
+                removable, preselected = true, reference = reference,
+            )
+        }.sortedByDescending { s -> s.items.sumOf { it.sizeBytes } }.take(MAX_DUPLICATE_GROUPS)
     }
 
     private suspend fun temporary(now: Long): List<CleanupSection> {
@@ -72,5 +106,6 @@ class CleanupSources(
 
     companion object {
         private const val DAY = 24 * 60 * 60 * 1000L
+        private const val MAX_DUPLICATE_GROUPS = 50
     }
 }

@@ -159,6 +159,15 @@ fun SettingsScreen(onBack: () -> Unit, onOpenCategories: () -> Unit) {
                 ) { v -> update { it.copy(temporaryDays = v.toInt()) } }
             }
 
+            Section("Duplicates")
+            SwitchSetting(
+                "Suggest removing duplicates",
+                st.duplicatesEnabled,
+                help = "The same picture stored more than once anywhere on the phone, e.g. from the camera and again " +
+                    "from WhatsApp. The camera original (or the biggest, sharpest copy) is kept. At most one " +
+                    "notification a week.",
+            ) { v -> update { it.copy(duplicatesEnabled = v) } }
+
             Section("Places not suggested")
             if (st.ignoredPlaces.isEmpty()) {
                 Text(

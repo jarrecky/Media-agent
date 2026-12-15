@@ -68,6 +68,24 @@ interface MediaDao {
     )
     suspend fun temporaryCandidates(cutoff: Long): List<MediaEntity>
 
+    /** Every analysed photo, light-weight, for the library-wide duplicate search. */
+    @Query(
+        "SELECT id, dHash AS hash, width, height, sizeBytes, sharpness, takenAt FROM media " +
+            "WHERE isVideo = 0 AND generated = 0 AND dHash IS NOT NULL AND sharpness IS NOT NULL",
+    )
+    suspend fun hashedPhotos(): List<com.jarrecky.mediaagent.domain.cleanup.HashedPhoto>
+
+    /** Photos not analysed yet (no sharpness/hash), newest first. */
+    @Query("SELECT * FROM media WHERE isVideo = 0 AND generated = 0 AND sharpness IS NULL ORDER BY takenAt DESC LIMIT :limit")
+    suspend fun unanalysedPhotos(limit: Int): List<MediaEntity>
+
+    @Query("SELECT * FROM media WHERE id IN (:ids)")
+    suspend fun byIds(ids: List<Long>): List<MediaEntity>
+
+    /** Media in events the user still has to review (those decisions are made there). */
+    @Query("SELECT id FROM media WHERE eventId IN (SELECT id FROM events WHERE status IN ('NEEDS_REVIEW', 'ANALYZING'))")
+    suspend fun idsInPendingEvents(): List<Long>
+
     @Query("UPDATE media SET hasCode = :hasCode WHERE id = :id")
     suspend fun setHasCode(id: Long, hasCode: Boolean)
 
@@ -283,6 +301,9 @@ interface ActionLogDao {
 interface ReviewDecisionDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(decisions: List<ReviewDecisionEntity>)
+
+    @Query("SELECT mediaId FROM review_decisions WHERE rule = :rule AND decision = 'KEEP'")
+    suspend fun keptIds(rule: String): List<Long>
 
     @Query("DELETE FROM review_decisions WHERE rule = :rule")
     suspend fun forgetRule(rule: String)

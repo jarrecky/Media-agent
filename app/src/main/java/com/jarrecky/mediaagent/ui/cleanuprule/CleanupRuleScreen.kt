@@ -53,6 +53,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.jarrecky.mediaagent.MediaAgentApp
@@ -171,6 +172,23 @@ fun CleanupRuleScreen(rule: CleanupRule, onBack: () -> Unit) {
                         Row {
                             TextButton(onClick = { marked = marked + section.items.map { it.id } }) { Text("Remove all") }
                             TextButton(onClick = { marked = marked - section.items.map { it.id }.toSet() }) { Text("Keep all") }
+                        }
+                    }
+                }
+                section.reference?.let { ref ->
+                    item(key = "ref-${ref.id}") {
+                        Column {
+                            Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(6.dp)).clickable { view(context, ref) }) {
+                                AsyncImage(model = ref.uri, contentDescription = ref.displayName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                Text(
+                                    "Kept", color = Color.White, style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.align(Alignment.TopStart).background(Color(0xCC2E7D32)).padding(horizontal = 4.dp, vertical = 2.dp),
+                                )
+                            }
+                            Text(
+                                "${ref.width}×${ref.height}", style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp), textAlign = TextAlign.Center,
+                            )
                         }
                     }
                 }

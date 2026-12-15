@@ -62,6 +62,8 @@ data class UserSettings(
     /** Suggest removing temporary photos [temporaryDays] after they were taken or marked. */
     val temporaryEnabled: Boolean = true,
     val temporaryDays: Int = 7,
+    /** Suggest removing copies of the same picture anywhere in the library. */
+    val duplicatesEnabled: Boolean = true,
 )
 
 @Serializable
@@ -86,6 +88,7 @@ data class ScanState(
     /** Last "screenshots to review" notification. */
     val screenshotsNotifiedAt: Long = 0,
     val temporaryNotifiedAt: Long = 0,
+    val duplicatesNotifiedAt: Long = 0,
 )
 
 class SettingsRepository(private val context: Context) {
@@ -121,6 +124,8 @@ class SettingsRepository(private val context: Context) {
         val temporaryEnabled = booleanPreferencesKey("temporary_enabled")
         val temporaryDays = intPreferencesKey("temporary_days")
         val temporaryNotifiedAt = longPreferencesKey("scan_temporary_notified_at")
+        val duplicatesEnabled = booleanPreferencesKey("duplicates_enabled")
+        val duplicatesNotifiedAt = longPreferencesKey("scan_duplicates_notified_at")
         val screenshotsNotifiedAt = longPreferencesKey("scan_screenshots_notified_at")
 
         val forwardAdded = longPreferencesKey("scan_forward_added")
@@ -149,6 +154,7 @@ class SettingsRepository(private val context: Context) {
             compressedDatesRepaired = p[K.compressedDatesRepaired] ?: false,
             screenshotsNotifiedAt = p[K.screenshotsNotifiedAt] ?: 0,
             temporaryNotifiedAt = p[K.temporaryNotifiedAt] ?: 0,
+            duplicatesNotifiedAt = p[K.duplicatesNotifiedAt] ?: 0,
         )
     }
 
@@ -186,6 +192,7 @@ class SettingsRepository(private val context: Context) {
             p[K.screenshotDays] = s.screenshotDays
             p[K.temporaryEnabled] = s.temporaryEnabled
             p[K.temporaryDays] = s.temporaryDays
+            p[K.duplicatesEnabled] = s.duplicatesEnabled
         }
     }
 
@@ -204,6 +211,7 @@ class SettingsRepository(private val context: Context) {
                     compressedDatesRepaired = p[K.compressedDatesRepaired] ?: false,
             screenshotsNotifiedAt = p[K.screenshotsNotifiedAt] ?: 0,
             temporaryNotifiedAt = p[K.temporaryNotifiedAt] ?: 0,
+            duplicatesNotifiedAt = p[K.duplicatesNotifiedAt] ?: 0,
                 ),
             )
             p[K.forwardAdded] = s.forwardAddedSec
@@ -217,6 +225,7 @@ class SettingsRepository(private val context: Context) {
             p[K.compressedDatesRepaired] = s.compressedDatesRepaired
             p[K.screenshotsNotifiedAt] = s.screenshotsNotifiedAt
             p[K.temporaryNotifiedAt] = s.temporaryNotifiedAt
+            p[K.duplicatesNotifiedAt] = s.duplicatesNotifiedAt
         }
     }
 
@@ -254,6 +263,7 @@ class SettingsRepository(private val context: Context) {
             screenshotDays = p[K.screenshotDays] ?: 30,
             temporaryEnabled = p[K.temporaryEnabled] ?: true,
             temporaryDays = p[K.temporaryDays] ?: 7,
+            duplicatesEnabled = p[K.duplicatesEnabled] ?: true,
         )
     }
 

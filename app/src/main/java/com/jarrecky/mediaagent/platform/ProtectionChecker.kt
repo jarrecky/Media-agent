@@ -61,6 +61,19 @@ class ProtectionChecker(
         result
     }
 
+    /** Each photo's folder (e.g. "DCIM/Camera/"), read live from Android's media database. */
+    suspend fun relativePaths(photoIds: List<Long>): Map<Long, String> = withContext(Dispatchers.IO) {
+        val result = HashMap<Long, String>()
+        photoIds.chunked(500).forEach { chunk ->
+            context.contentResolver.query(
+                MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL),
+                arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.RELATIVE_PATH),
+                "${MediaStore.MediaColumns._ID} IN (${chunk.joinToString(",")})", null, null,
+            )?.use { c -> while (c.moveToNext()) c.getString(1)?.let { result[c.getLong(0)] = it } }
+        }
+        result
+    }
+
     /** Folders that contain photos or videos, with how many, for choosing protected folders. */
     suspend fun folders(): List<Pair<String, Int>> = withContext(Dispatchers.IO) {
         val counts = HashMap<String, Int>()
