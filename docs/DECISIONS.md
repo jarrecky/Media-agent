@@ -231,3 +231,20 @@ Shizuku". Branches continue the stack from `claude/photo-compression`:
   days from History).
 - The walk runs each time the screen opens (no stored index): simpler and always current;
   on a big library it takes a few seconds, with a counter.
+
+## claude/app-manager — installed apps (SD Maid "Manage installed apps")
+
+- New **Apps** screen, reached from the "Tools" card on the Storage screen.
+- Each app: icon, name, total size (app + data; cache shown in details), last use. Sizes and
+  last use need usage access; Android keeps usage history for up to ~2 years.
+- Sort by size (default), last used (least recent first), name, install date. Filters:
+  "Unused" (not used for 90 days and installed for at least 90 days, so new apps don't count),
+  "System apps" (hidden by default), search by name or package.
+- A card at the top sums up the unused apps and their size, and opens that filter.
+- Actions in the details: Open, App info (Android's page, for force stop, permissions,
+  clearing data), Uninstall (Android's own confirmation; not offered for system apps), Export
+  APK to Download/MediaAgent (for apps split into several files only the main file; enough to
+  keep a copy, not always to reinstall).
+- Permissions: `QUERY_ALL_PACKAGES` (to see every app; Google Play restricts it) and
+  `REQUEST_DELETE_PACKAGES` (to ask Android to uninstall).
+- No automatic uninstalling: always one app at a time, confirmed by Android.
