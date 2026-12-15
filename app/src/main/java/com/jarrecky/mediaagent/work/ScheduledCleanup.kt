@@ -24,7 +24,7 @@ class ScheduledCleanup(private val c: AppContainer) {
         if (!AdvancedAccess.hasAllFiles()) return@withContext Outcome(0, 0, needsAccess = true)
         val s = c.settings.current().schedule
         val files = ArrayList<File>()
-        val mediaIds = ArrayList<Long>()
+        val mediaIdByPath = HashMap<String, Long>()
 
         val rules = buildList {
             if (s.screenshots) add(CleanupRule.SCREENSHOTS)
@@ -36,7 +36,7 @@ class ScheduledCleanup(private val c: AppContainer) {
                 for (m in section.items) {
                     val path = c.actions.absolutePathOf(Uri.parse(m.uri)) ?: continue
                     files += File(path)
-                    mediaIds += m.id
+                    mediaIdByPath[File(path).absolutePath] = m.id
                 }
             }
         }
@@ -48,7 +48,8 @@ class ScheduledCleanup(private val c: AppContainer) {
         val moved = c.recycleBin.moveIn(unique)
         if (moved.isNotEmpty()) {
             ActionLog.record(c.db, ActionKind.MOVED_TO_RECYCLE_BIN, "Scheduled cleanup: moved ${moved.size} items to the recycle bin", moved.size, ActionPayload(binned = moved))
-            c.db.media().delete(mediaIds)
+            // Forget only what really moved; a file that couldn't be moved stays known to the app.
+            c.db.media().delete(moved.mapNotNull { mediaIdByPath[it.originalPath] })
         }
         Outcome(moved.size, if (moved.size == unique.size) bytes else moved.sumOf { File(it.binPath).length() })
     }
