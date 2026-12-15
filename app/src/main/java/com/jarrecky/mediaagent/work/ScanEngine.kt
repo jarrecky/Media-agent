@@ -491,7 +491,9 @@ class ScanEngine(
     private suspend fun prepareMotionPhotos(now: Long, deadline: Long): Boolean {
         val sources = cleanup ?: return true
         val reader = motion ?: return true
-        if (!settings.current().motionEnabled) return true
+        val s = settings.current()
+        // The old-photos rule also needs to know which photos are motion photos (it leaves them out).
+        if (!s.motionEnabled && !s.photosEnabled) return true
         while (true) {
             val batch = db.media().motionUnchecked(200)
             if (batch.isEmpty()) break
@@ -502,7 +504,7 @@ class ScanEngine(
             }
         }
         val state = settings.currentScanState()
-        if (now - state.motionNotifiedAt >= 7 * DAY) {
+        if (s.motionEnabled && now - state.motionNotifiedAt >= 7 * DAY) {
             val (count, bytes) = sources.suggested(CleanupRule.MOTION_PHOTOS, now)
             if (count > 0 && notifier.notifyCleanup(CleanupRule.MOTION_PHOTOS, count, bytes)) {
                 settings.updateScanState { it.copy(motionNotifiedAt = now) }
