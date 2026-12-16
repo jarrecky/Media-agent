@@ -58,6 +58,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.jarrecky.mediaagent.ui.theme.KeepMark
+import com.jarrecky.mediaagent.ui.theme.PrintCaption
+import com.jarrecky.mediaagent.ui.theme.PrintShape
+import com.jarrecky.mediaagent.ui.theme.StrikeMark
 import com.jarrecky.mediaagent.MediaAgentApp
 import com.jarrecky.mediaagent.data.db.MediaEntity
 import com.jarrecky.mediaagent.data.db.ReviewDecisionEntity
@@ -236,8 +240,8 @@ fun CleanupRuleScreen(rule: CleanupRule, onBack: () -> Unit) {
             for (section in loaded) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Column(Modifier.padding(top = 12.dp, bottom = 4.dp)) {
-                        Text("${section.title} · ${section.items.size}", style = MaterialTheme.typography.titleMedium)
-                        Text(section.subtitle, style = MaterialTheme.typography.bodySmall)
+                        Text("${section.title} (${section.items.size})", style = MaterialTheme.typography.titleLarge)
+                        Text(section.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Row {
                             TextButton(onClick = { marked = marked + section.items.map { it.id } }) { Text("Remove all") }
                             TextButton(onClick = { marked = marked - section.items.map { it.id }.toSet() }) { Text("Keep all") }
@@ -247,12 +251,10 @@ fun CleanupRuleScreen(rule: CleanupRule, onBack: () -> Unit) {
                 section.reference?.let { ref ->
                     item(key = "ref-${ref.id}") {
                         Column {
-                            Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(6.dp)).clickable { view(context, ref) }) {
+                            Box(Modifier.aspectRatio(1f).clip(PrintShape).clickable { view(context, ref) }) {
                                 AsyncImage(model = ref.uri, contentDescription = ref.displayName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                                Text(
-                                    "Kept", color = Color.White, style = MaterialTheme.typography.labelSmall,
-                                    modifier = Modifier.align(Alignment.TopStart).background(Color(0xCC2E7D32)).padding(horizontal = 4.dp, vertical = 2.dp),
-                                )
+                                KeepMark(visible = true, seed = ref.id)
+                                PrintCaption("Kept", Modifier.align(Alignment.BottomStart))
                             }
                             Text(
                                 "${ref.width}×${ref.height}", style = MaterialTheme.typography.labelSmall,
@@ -264,9 +266,14 @@ fun CleanupRuleScreen(rule: CleanupRule, onBack: () -> Unit) {
                 items(section.items, key = { it.id }) { m ->
                     val removed = m.id in marked
                     Column {
-                        Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(6.dp)).clickable { view(context, m) }) {
+                        Box(Modifier.aspectRatio(1f).clip(PrintShape).clickable { view(context, m) }) {
                             AsyncImage(model = m.uri, contentDescription = m.displayName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                            if (removed) Box(Modifier.fillMaxSize().background(if (slim) Color(0x993F51B5) else Color(0x99B00020)))
+                            if (slim) {
+                                // Slimming isn't removal, so no cross: the print gets an ink caption instead.
+                                if (removed) PrintCaption("Make smaller", Modifier.align(Alignment.BottomStart))
+                            } else {
+                                StrikeMark(visible = removed, seed = m.id)
+                            }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { marked = if (removed) marked - m.id else marked + m.id }, modifier = Modifier.size(40.dp)) {

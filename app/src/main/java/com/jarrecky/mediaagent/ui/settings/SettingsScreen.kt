@@ -59,6 +59,11 @@ import com.jarrecky.mediaagent.domain.HomeDetector
 import com.jarrecky.mediaagent.domain.compression.VideoAction
 import com.jarrecky.mediaagent.domain.compression.PhotoLevel
 import com.jarrecky.mediaagent.ui.label
+import com.jarrecky.mediaagent.ui.theme.TabHeader
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.material3.ScaffoldDefaults
 import com.jarrecky.mediaagent.work.WorkScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -66,7 +71,7 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onOpenCategories: () -> Unit) {
+fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenCategories: () -> Unit) {
     val context = LocalContext.current
     val c = remember { MediaAgentApp.container(context) }
     val s by c.settings.settings.collectAsState(initial = null)
@@ -76,11 +81,16 @@ fun SettingsScreen(onBack: () -> Unit, onOpenCategories: () -> Unit) {
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Settings") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
-            )
+            if (onBack == null) {
+                TabHeader("Settings")
+            } else {
+                TopAppBar(
+                    title = { Text("Settings") },
+                    navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
+                )
+            }
         },
+        contentWindowInsets = if (onBack == null) WindowInsets(0) else ScaffoldDefaults.contentWindowInsets,
     ) { padding ->
         val st = s ?: return@Scaffold
         Column(
@@ -642,7 +652,11 @@ private fun HomePicker(onDismiss: () -> Unit) {
 
 @Composable
 private fun Section(title: String) {
-    Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
+    // Condensed section titles, the same voice as headings elsewhere; a hairline above separates groups.
+    Column(Modifier.padding(top = 12.dp)) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 16.dp).semantics { heading() })
+    }
 }
 
 @Composable

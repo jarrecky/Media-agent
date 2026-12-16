@@ -7,6 +7,31 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.outlined.CleaningServices
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.navigation.NavDestination
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.NavDestination.Companion.hierarchy
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.currentBackStackEntryAsState
+import com.jarrecky.mediaagent.ui.cleanup.CleanupHubScreen
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,6 +71,7 @@ import kotlinx.serialization.Serializable
 @Serializable data class ReviewRoute(val eventId: Long)
 @Serializable object SettingsRoute
 @Serializable object CleanupRoute
+@Serializable object CleanupHubRoute
 @Serializable object CategoriesRoute
 @Serializable object OldVideosRoute
 @Serializable object HistoryRoute
@@ -104,31 +130,77 @@ class MainActivity : ComponentActivity() {
         val link by deepLink.collectAsState()
         LaunchedEffect(link) {
             val target = link ?: return@LaunchedEffect
-            if (!startOnboarding) nav.navigate(target) { launchSingleTop = true }
+            if (!startOnboarding) {
+                if (target == SettingsRoute) {
+                    nav.navigate(target) { popUpTo(nav.graph.findStartDestination().id) { saveState = true }; launchSingleTop = true }
+                } else {
+                    nav.navigate(target) { launchSingleTop = true }
+                }
+            }
             deepLink.value = null
         }
+        val backStack by nav.currentBackStackEntryAsState()
+        val destination = backStack?.destination
+        val showTabs = !startOnboarding || destination?.hasRoute<OnboardingRoute>() == false
+        fun openTab(route: Any) = nav.navigate(route) {
+            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+        val tabs = remember {
+            listOf(
+                Tab("Events", Icons.Outlined.PhotoLibrary, Icons.Filled.PhotoLibrary, EventsRoute) { it.hasRoute<EventsRoute>() },
+                Tab("Clean up", Icons.Outlined.CleaningServices, Icons.Filled.CleaningServices, CleanupHubRoute) { it.hasRoute<CleanupHubRoute>() },
+                Tab("Storage", Icons.Outlined.Storage, Icons.Filled.Storage, StorageRoute) { it.hasRoute<StorageRoute>() },
+                Tab("Settings", Icons.Outlined.Settings, Icons.Filled.Settings, SettingsRoute) { it.hasRoute<SettingsRoute>() },
+            )
+        }
+        val onTab = destination != null && tabs.any { t -> destination.hierarchy.any { t.matches(it) } }
+        Scaffold(
+            contentWindowInsets = WindowInsets(0),
+            bottomBar = {
+                // Tabs only on the four top-level screens; detail screens get the whole height.
+                if (showTabs && onTab) {
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        tabs.forEach { t ->
+                            val selected = destination?.hierarchy?.any { t.matches(it) } == true
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { openTab(t.route) },
+                                icon = { Icon(if (selected) t.selectedIcon else t.icon, contentDescription = null) },
+                                label = { Text(t.label) },
+                            )
+                        }
+                    }
+                }
+            },
+        ) { outer ->
         // Every "back" below goes through dropUnlessResumed: it only acts while that screen is the
         // active one, so a duplicate call during the exit animation can't pop the screen beneath.
-        NavHost(nav, startDestination = if (startOnboarding) OnboardingRoute else EventsRoute) {
+        NavHost(
+            nav,
+            startDestination = if (startOnboarding) OnboardingRoute else EventsRoute,
+            modifier = Modifier.padding(outer).consumeWindowInsets(outer),
+        ) {
             composable<OnboardingRoute> {
                 OnboardingScreen(onDone = { nav.navigate(EventsRoute) { popUpTo(OnboardingRoute) { inclusive = true } } })
             }
             composable<EventsRoute> {
-                EventsScreen(
-                    onOpenEvent = { nav.navigate(ReviewRoute(it)) },
-                    onOpenSettings = { nav.navigate(SettingsRoute) },
-                    onOpenCleanup = { nav.navigate(CleanupRoute) },
-                    onOpenOldVideos = { nav.navigate(OldVideosRoute) },
-                    onOpenHistory = { nav.navigate(HistoryRoute) },
-                    onOpenStorage = { nav.navigate(StorageRoute) },
+                EventsScreen(onOpenEvent = { nav.navigate(ReviewRoute(it)) })
+            }
+            composable<CleanupHubRoute> {
+                CleanupHubScreen(
                     onOpenCleanupRule = { nav.navigate(CleanupRuleRoute(it.name)) },
+                    onOpenOldVideos = { nav.navigate(OldVideosRoute) },
+                    onOpenCompressed = { nav.navigate(CleanupRoute) },
+                    onOpenHistory = { nav.navigate(HistoryRoute) },
                 )
             }
             composable<ReviewRoute> { entry ->
                 ReviewScreen(eventId = entry.toRoute<ReviewRoute>().eventId, onBack = dropUnlessResumed { nav.popBackStack() })
             }
             composable<SettingsRoute> {
-                SettingsScreen(onBack = dropUnlessResumed { nav.popBackStack() }, onOpenCategories = { nav.navigate(CategoriesRoute) })
+                SettingsScreen(onOpenCategories = { nav.navigate(CategoriesRoute) })
             }
             composable<CategoriesRoute> { CategoriesScreen(onBack = dropUnlessResumed { nav.popBackStack() }) }
             composable<CleanupRuleRoute> { entry ->
@@ -136,7 +208,7 @@ class MainActivity : ComponentActivity() {
                 if (rule != null) CleanupRuleScreen(rule, onBack = dropUnlessResumed { nav.popBackStack() })
             }
             composable<StorageRoute> {
-                StorageScreen(onBack = dropUnlessResumed { nav.popBackStack() }) {
+                StorageScreen {
                     StorageTools(
                         listOf(
                             StorageTool("Apps", "Sizes, last use, uninstall unused apps") { nav.navigate(AppsRoute) },
@@ -157,7 +229,10 @@ class MainActivity : ComponentActivity() {
                 CleanupScreen(onBack = dropUnlessResumed { nav.popBackStack() }, onOpenOldVideos = { nav.navigate(OldVideosRoute) })
             }
         }
+        }
     }
+
+    private class Tab(val label: String, val icon: ImageVector, val selectedIcon: ImageVector, val route: Any, val matches: (NavDestination) -> Boolean)
 
     companion object {
         const val EXTRA_EVENT_ID = "event_id"

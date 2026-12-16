@@ -25,7 +25,6 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
@@ -38,7 +37,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -53,6 +51,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -86,6 +85,13 @@ import com.jarrecky.mediaagent.ui.formatBytes
 import com.jarrecky.mediaagent.ui.formatDateRange
 import com.jarrecky.mediaagent.ui.formatDuration
 import com.jarrecky.mediaagent.ui.label
+import com.jarrecky.mediaagent.ui.theme.Figure
+import com.jarrecky.mediaagent.ui.theme.KeepMark
+import com.jarrecky.mediaagent.ui.theme.Sheet
+import com.jarrecky.mediaagent.ui.theme.PrintCaption
+import com.jarrecky.mediaagent.ui.theme.PrintShape
+import com.jarrecky.mediaagent.ui.theme.SetAsideFilter
+import com.jarrecky.mediaagent.ui.theme.StrikeMark
 
 @Composable
 fun ReviewScreen(eventId: Long, onBack: () -> Unit) {
@@ -167,7 +173,7 @@ fun ReviewScreen(eventId: Long, onBack: () -> Unit) {
                 val shown = if (showAllAlbum || ordered.size <= ALBUM_PREVIEW) ordered else ordered.take(ALBUM_PREVIEW)
                 val removed = state.removedIds()
                 val albumControls = state.createAlbum || state.albumAutoOff
-                item(span = full) { SectionHeader("Photos · ${photos.size}", photosSubtitle(state, albumControls)) }
+                item(span = full) { SectionHeader("Photos (${photos.size})", photosSubtitle(state, albumControls)) }
                 if (state.suggested.isNotEmpty()) {
                     item(span = full) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -197,7 +203,7 @@ fun ReviewScreen(eventId: Long, onBack: () -> Unit) {
             }
 
             if (state.videos.isNotEmpty()) {
-                item(span = full) { SectionHeader("Videos", "${state.videos.size} videos · ${formatBytes(state.videos.sumOf { it.sizeBytes })}") }
+                item(span = full) { SectionHeader("Videos (${state.videos.size})", "${formatBytes(state.videos.sumOf { it.sizeBytes })} in total. Pick what happens to each one.") }
                 item(span = full) { AllVideosChips(onPick = vm::setAllVideos) }
                 items(state.videos, key = { it.id }, span = { GridItemSpan(maxLineSpan) }) { v ->
                     VideoRow(
@@ -248,9 +254,13 @@ private fun photosSubtitle(s: ReviewState, albumControls: Boolean): String {
 @Composable
 private fun Summary(s: ReviewState) {
     val e = s.event ?: return
-    Column(Modifier.padding(bottom = 8.dp)) {
-        Text(formatDateRange(e.startAt, e.endAt), style = MaterialTheme.typography.titleMedium)
-        Text("${e.photoCount} photos · ${e.videoCount} videos · ${formatBytes(e.totalBytes)}", style = MaterialTheme.typography.bodyMedium)
+    Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(formatDateRange(e.startAt, e.endAt), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+            Figure("${e.photoCount}", if (e.photoCount == 1) "photo" else "photos")
+            if (e.videoCount > 0) Figure("${e.videoCount}", if (e.videoCount == 1) "video" else "videos")
+            Figure(formatBytes(e.totalBytes), "in total")
+        }
         if (s.aiPending) {
             Text(
                 "Smart detection is still downloading; suggestions will improve automatically once it's ready.",
@@ -263,8 +273,8 @@ private fun Summary(s: ReviewState) {
 
 @Composable
 private fun AlbumSection(s: ReviewState, vm: ReviewViewModel) {
-    Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Sheet(Modifier.padding(vertical = 8.dp)) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Put into an album", style = MaterialTheme.typography.titleMedium)
@@ -344,7 +354,7 @@ private const val SPOT_KM = 1.0
 private const val AREA_KM = 25.0
 
 @Composable
-private fun PhotoCell(
+internal fun PhotoCell(
     m: MediaEntity,
     isProtected: Boolean,
     removed: Boolean,
@@ -354,9 +364,15 @@ private fun PhotoCell(
     onToggleAlbum: () -> Unit,
 ) {
     val context = LocalContext.current
+    val setAside = albumControls && !inAlbum && !removed
     Column {
-        Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(6.dp)).clickable { viewMedia(context, m) }) {
-            AsyncImage(model = m.uri, contentDescription = m.displayName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        Box(Modifier.aspectRatio(1f).clip(PrintShape).clickable { viewMedia(context, m) }) {
+            AsyncImage(
+                model = m.uri, contentDescription = m.displayName, contentScale = ContentScale.Crop,
+                colorFilter = if (setAside) SetAsideFilter else null,
+                alpha = if (setAside) 0.55f else 1f,
+                modifier = Modifier.fillMaxSize(),
+            )
             val badge = when {
                 m.suggestion == Suggestion.BLURRY -> "Blurry"
                 m.suggestion == Suggestion.EYES_CLOSED -> "Eyes closed"
@@ -365,22 +381,16 @@ private fun PhotoCell(
                 m.contentKind == "DOCUMENT" -> "Document"
                 else -> null
             }
+            // A suggested photo the user decided to keep gets the yellow loop: "looked at, stays".
+            KeepMark(visible = m.suggestion != null && !removed && !isProtected, seed = m.id)
+            StrikeMark(visible = removed, seed = m.id)
             if (isProtected) {
                 Icon(
                     Icons.Filled.Lock, contentDescription = "Protected", tint = Color.White,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(2.dp).background(Color(0x99000000), CircleShape).padding(3.dp).size(14.dp),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).background(Color(0xB31E3348), CircleShape).padding(3.dp).size(14.dp),
                 )
             }
-            badge?.let {
-                Text(
-                    it, color = Color.White, style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.align(Alignment.TopStart).background(Color(0x99000000)).padding(horizontal = 4.dp, vertical = 2.dp),
-                )
-            }
-            when {
-                removed -> Box(Modifier.fillMaxSize().background(Color(0x99B00020)))
-                albumControls && !inAlbum -> Box(Modifier.fillMaxSize().background(Color(0x99000000)))
-            }
+            badge?.let { PrintCaption(it, Modifier.align(Alignment.BottomStart)) }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             IconButton(onClick = onToggleRemove, modifier = Modifier.size(40.dp)) {
@@ -415,9 +425,9 @@ private fun viewMedia(context: android.content.Context, m: MediaEntity) {
 
 @Composable
 private fun SectionHeader(title: String, subtitle: String) {
-    Column(Modifier.padding(top = 12.dp, bottom = 4.dp)) {
-        Text(title, style = MaterialTheme.typography.titleLarge)
-        Text(subtitle, style = MaterialTheme.typography.bodySmall)
+    Column(Modifier.padding(top = 20.dp, bottom = 4.dp)) {
+        Text(title, style = MaterialTheme.typography.headlineSmall)
+        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -451,12 +461,12 @@ private fun VideoRow(
     val context = LocalContext.current
     // Two lines: picture and details get the full width; the buttons have their own row, so the
     // text is never squeezed into a narrow column between the thumbnail and the buttons.
-    Card(Modifier.fillMaxWidth()) {
-      Column(Modifier.padding(8.dp)) {
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+      Column(Modifier.padding(10.dp)) {
         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             AsyncImage(
                 model = v.uri, contentDescription = v.displayName, contentScale = ContentScale.Crop,
-                modifier = Modifier.size(72.dp).clip(RoundedCornerShape(6.dp)).clickable { viewMedia(context, v) },
+                modifier = Modifier.size(72.dp).clip(PrintShape).clickable { viewMedia(context, v) },
             )
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

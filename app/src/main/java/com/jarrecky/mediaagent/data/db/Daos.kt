@@ -25,6 +25,10 @@ interface MediaDao {
     @Query("SELECT * FROM media WHERE eventId = :eventId ORDER BY takenAt")
     fun observeForEvent(eventId: Long): Flow<List<MediaEntity>>
 
+    /** Uris of an event's photos in time order: just enough for a thumbnail strip. */
+    @Query("SELECT uri FROM media WHERE eventId = :eventId AND isVideo = 0 AND generated = 0 ORDER BY takenAt")
+    suspend fun photoUrisForEvent(eventId: Long): List<String>
+
     /** Compressed copies this app created. */
     @Query("SELECT * FROM media WHERE generated = 1 AND isVideo = 1")
     suspend fun generatedVideos(): List<MediaEntity>

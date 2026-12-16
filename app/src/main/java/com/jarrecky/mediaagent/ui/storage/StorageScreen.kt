@@ -55,6 +55,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.material3.ScaffoldDefaults
+import com.jarrecky.mediaagent.ui.theme.Figure
+import com.jarrecky.mediaagent.ui.theme.SectionHeading
+import com.jarrecky.mediaagent.ui.theme.Sheet
+import com.jarrecky.mediaagent.ui.theme.TabHeader
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.jarrecky.mediaagent.MediaAgentApp
 import com.jarrecky.mediaagent.data.log.ActionKind
@@ -70,14 +76,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
+// Muted archival tones that sit with the paper palette; the pencil red and yellow are kept out so
+// a storage segment never reads as "remove" or "keep".
 private val SEGMENT_COLORS = listOf(
-    Color(0xFF5C6BC0), Color(0xFF26A69A), Color(0xFFEF5350), Color(0xFFFFA726),
-    Color(0xFF8D6E63), Color(0xFF78909C), Color(0xFFAB47BC),
+    Color(0xFF1E3348), Color(0xFF4F7393), Color(0xFF8DB0CC), Color(0xFF7D9277),
+    Color(0xFFA07E5A), Color(0xFF7A5C7E), Color(0xFF8A949B),
 )
 
 /** What fills the phone, folder by folder. Also the place where storage tools are listed. */
 @Composable
-fun StorageScreen(onBack: () -> Unit, tools: @Composable () -> Unit = {}) {
+fun StorageScreen(onBack: (() -> Unit)? = null, tools: @Composable () -> Unit = {}) {
     val context = LocalContext.current
     val c = remember { MediaAgentApp.container(context) }
     val scope = rememberCoroutineScope()
@@ -109,15 +117,20 @@ fun StorageScreen(onBack: () -> Unit, tools: @Composable () -> Unit = {}) {
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(if (folder.isEmpty()) "Storage" else FolderTree.nameOf(folder)) },
-                navigationIcon = {
-                    IconButton(onClick = { if (folder.isEmpty()) onBack() else folder = FolderTree.parentOf(folder) }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-            )
+            if (folder.isEmpty() && onBack == null) {
+                TabHeader("Storage", subtitle = breakdown?.let { "${formatBytes(it.free)} free of ${formatBytes(it.total)}." })
+            } else {
+                TopAppBar(
+                    title = { Text(if (folder.isEmpty()) "Storage" else FolderTree.nameOf(folder)) },
+                    navigationIcon = {
+                        IconButton(onClick = { if (folder.isEmpty()) onBack?.invoke() else folder = FolderTree.parentOf(folder) }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                    },
+                )
+            }
         },
+        contentWindowInsets = if (onBack == null) WindowInsets(0) else ScaffoldDefaults.contentWindowInsets,
     ) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
@@ -155,18 +168,13 @@ fun StorageScreen(onBack: () -> Unit, tools: @Composable () -> Unit = {}) {
                 }
             } else {
                 val folderSize = t.size(folder).coerceAtLeast(1)
-                item { Text("Folders · ${formatBytes(t.size(folder))}", style = MaterialTheme.typography.titleMedium) }
+                item { SectionHeading(if (folder.isEmpty()) "Folders" else "Inside this folder", subtitle = "${formatBytes(t.size(folder))} in total") }
                 items(t.subfolders(folder), key = { "d-" + it.first }) { (path, size) ->
                     SizeRow(FolderTree.nameOf(path), size, size.toFloat() / folderSize, folderIcon = true) { folder = path }
                 }
                 val files = if (folder.isEmpty()) t.largestFiles(30) else t.filesIn(folder).take(100)
                 if (files.isNotEmpty()) {
-                    item {
-                        Text(
-                            if (folder.isEmpty()) "Largest files" else "Files",
-                            style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp),
-                        )
-                    }
+                    item { SectionHeading(if (folder.isEmpty()) "Largest files" else "Files") }
                     items(files, key = { "f-" + it.path }) { f ->
                         SizeRow(
                             if (folder.isEmpty()) f.path else FolderTree.nameOf(f.path), f.sizeBytes, f.sizeBytes.toFloat() / folderSize,
@@ -181,10 +189,14 @@ fun StorageScreen(onBack: () -> Unit, tools: @Composable () -> Unit = {}) {
 
 @Composable
 private fun Overview(b: StorageBreakdown) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("${formatBytes(b.used)} used of ${formatBytes(b.total)} · ${formatBytes(b.free)} free", style = MaterialTheme.typography.titleMedium)
-            Row(Modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(7.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
+    Sheet {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                Figure(formatBytes(b.used), "used")
+                Figure(formatBytes(b.free), "free")
+                Figure(formatBytes(b.total), "in total")
+            }
+            Row(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
                 b.segments.forEachIndexed { i, s ->
                     val w = s.bytes.toFloat() / b.total
                     if (w > 0.002f) Box(Modifier.weight(w).fillMaxHeight().background(SEGMENT_COLORS[i % SEGMENT_COLORS.size]))
@@ -192,11 +204,13 @@ private fun Overview(b: StorageBreakdown) {
                 val free = b.free.toFloat() / b.total
                 if (free > 0.002f) Box(Modifier.weight(free).fillMaxHeight())
             }
-            b.segments.forEachIndexed { i, s ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(10.dp).clip(CircleShape).background(SEGMENT_COLORS[i % SEGMENT_COLORS.size]))
-                    Text("  ${s.label}", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    Text(formatBytes(s.bytes), style = MaterialTheme.typography.bodyMedium)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                b.segments.forEachIndexed { i, s ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(SEGMENT_COLORS[i % SEGMENT_COLORS.size]))
+                        Text(s.label, Modifier.weight(1f).padding(start = 10.dp), style = MaterialTheme.typography.bodyMedium)
+                        Text(formatBytes(s.bytes), style = MaterialTheme.typography.titleSmall)
+                    }
                 }
             }
         }

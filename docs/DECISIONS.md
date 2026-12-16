@@ -323,3 +323,16 @@ Shizuku". Branches continue the stack from `claude/photo-compression`:
 - After a run that moved something: notification "Scheduled cleanup freed X", opening History.
 - Timing: a daily background job starting at the chosen hour (WorkManager may shift it a
   little; battery must not be low); a weekly schedule runs when a week has passed.
+
+## claude/ui-redesign — visual redesign
+
+- **Concept: a photo editor's contact sheet.** Paper-grey background (#ECEEED), prints on a brighter surface (#FAFBFA), archival blue-black ink (#1E3348) for text and primary actions, silver (#8A949B) for secondary text. Dark theme is a slate "negative" (#1B2329), not black.
+- **One loud element: grease-pencil marks.** A red hand-drawn cross (#C53A2C) on photos marked for removal and a yellow loop (#E9B526) on suggested photos the user decided to keep, and on the "kept" best shot in cleanup sheets. They replace the old tinted overlays. Strokes are bowed and overshoot, seeded by the media id so each mark is slightly different but stable, and draw in over ~260 ms when the user taps (the only non-loading motion). Photos left out of the album turn greyscale instead of getting a black veil. "Make smaller" in slim mode gets an ink caption, not a cross, because nothing is removed.
+- **Dynamic colour is off.** Wallpaper-derived colours would make the pencil red/yellow lose their meaning.
+- **Type: Barlow + Barlow Condensed** (OFL, bundled as TTF in res/font, licence in docs/licenses). Condensed for place names, headings and numbers (sizes and counts read like captions on a print box); Barlow for body. No all-caps labels; "·"-joined meta strings in headings were replaced by figures with units underneath or plain sentences.
+- **Navigation: bottom bar with four tabs** (Events, Clean up, Storage, Settings) instead of four icons in the events top bar. Tabs keep their state (saveState/restoreState). Detail screens (review, cleanup sheets, history, apps…) hide the bar and keep a back arrow.
+- **New "Clean up" tab** collects what used to be scattered on the events list: library-wide suggestions sorted by size, video compression status, old videos made smaller, compressed videos, and History.
+- **Events list:** each event shows a strip of up to four photos picked evenly across the trip, the place name large in condensed type, the date, and counts as figures. Fewer than four photos share the width rather than leaving empty frames.
+- **Lists of rows** (cleanup suggestions, storage tools) are one "sheet" with hairline dividers instead of a stack of identical cards. Shape hierarchy: prints 3 dp, small 8, medium 14, large 20, extra-large 28.
+- **Storage colours** use muted archival tones; pencil red/yellow are kept out so a segment never reads as "remove" or "keep".
+- The design was checked with temporary Robolectric screenshots (light and dark); that test and its dependencies were not committed to keep the build lean.
