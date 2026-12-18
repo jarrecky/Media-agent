@@ -1,6 +1,9 @@
 # Decisions log
 
 Decisions taken while building features without asking, for review before merging.
+Status: all branches below were reviewed and approved, and `claude/initial-app` (the default
+branch) was fast-forwarded to the last one, `claude/ui-redesign`.
+
 Each branch builds on the previous one (stacked), in this order:
 `claude/keep-date-location` → `claude/action-log` → `claude/protected-files` →
 `claude/screenshot-expiry` → `claude/temporary-photos` → `claude/library-duplicates` →
@@ -35,7 +38,7 @@ Each branch builds on the previous one (stacked), in this order:
 
 ## claude/action-log — change log with undo (proposal 1)
 
-- New screen **History** (clock icon on the events screen), newest first, last 500 entries.
+- New screen **History** (Clean up tab → History; originally a clock icon on the events screen), newest first, last 500 entries.
 - Logged: moving files into an album, trashing photos/videos from an event, trashing originals
   after keeping compressed copies (events and old videos), deleting old videos completely,
   "don't suggest this place". Not logged: creating compressed copies (nothing of the user's
@@ -86,8 +89,8 @@ Each branch builds on the previous one (stacked), in this order:
     "Keep all" per section, tap a photo to view it. **Apply** trashes the marked files (one
     Android confirmation, logged in History) and remembers every unmarked file as "keep", so
     it isn't suggested again by the same rule. Leaving the screen without Apply changes nothing.
-  - **"Clean up" card** on the events screen with each rule's count and size, recounted after
-    every scan.
+  - **Cleanup suggestions** with each rule's count and size, recounted after every scan. First a
+    card on the events screen; since the UI redesign, the "Suggestions" list in the Clean up tab.
   - Table `review_decisions` (database v8) for the "keep" answers.
 - Notification at most once a week ("23 old screenshots to review"), on the "Ready for
   review" channel, only when there is something to remove.
@@ -157,8 +160,9 @@ Each branch builds on the previous one (stacked), in this order:
 - Undo from History for **7 days**, by writing the backups back. After 7 days the backups are
   deleted, and only then is the space really freed. (Trade-off: a week of safety for a week of
   delay in saving space.)
-- The shared cleanup screen now has a second kind of action, "make smaller in place" (blue
-  overlay, savings shown under each photo), used again by the photo compression branch.
+- The shared cleanup screen now has a second kind of action, "make smaller in place" (marked
+  with a "Make smaller" caption on the photo since the UI redesign, at first a blue overlay;
+  savings shown under each photo), used again by the photo compression branch.
 - Database v10 adds media.hasMotion and media.motionBytes.
 - Not tested on real Samsung/Pixel motion photos here: the parser is unit-tested on synthetic
   files in both formats. Check a few slimmed photos on the phone before relying on it.
@@ -216,8 +220,9 @@ Shizuku". Branches continue the stack from `claude/photo-compression`:
 
 ## claude/storage-analyzer — storage usage (SD Maid "Analyze storage usage")
 
-- New **Storage** screen (icon on the main screen). It is also the hub where the next branches
-  list their tools (apps, caches, leftovers, duplicate files).
+- New **Storage** screen (a tab in the bottom bar since the UI redesign; at first an icon on the
+  main screen). It is also the hub where the next branches list their tools (apps, caches,
+  leftovers, duplicate files).
 - Overview from Android's own counts (needs usage access): apps (with data and caches), photos,
   videos, audio, other files, system, free; as a coloured bar with a legend. Without usage
   access only used/free is shown, with a button to allow it.
@@ -234,7 +239,7 @@ Shizuku". Branches continue the stack from `claude/photo-compression`:
 
 ## claude/app-manager — installed apps (SD Maid "Manage installed apps")
 
-- New **Apps** screen, reached from the "Tools" card on the Storage screen.
+- New **Apps** screen, reached from the "Tools" list on the Storage screen.
 - Each app: icon, name, total size (app + data; cache shown in details), last use. Sizes and
   last use need usage access; Android keeps usage history for up to ~2 years.
 - Sort by size (default), last used (least recent first), name, install date. Filters:
