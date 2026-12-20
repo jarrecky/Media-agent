@@ -72,6 +72,8 @@ import com.jarrecky.mediaagent.domain.cleanup.CleanupRule
 import com.jarrecky.mediaagent.domain.cleanup.CleanupAction
 import com.jarrecky.mediaagent.data.log.BACKUP_DAYS
 import com.jarrecky.mediaagent.platform.SlimBatch
+import com.jarrecky.mediaagent.platform.MediaActions
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalView
@@ -110,60 +112,104 @@ fun CleanupRuleScreen(rule: CleanupRule, onBack: () -> Unit) {
         )
     }
 
+    // Android accepts at most a limited number of files per confirmation (2,000 on current
+    // versions), so a big selection is done in parts, each with its own confirmation and its own
+    // History entry.
     var pendingRemoval by remember { mutableStateOf<List<MediaEntity>>(emptyList()) }
+    var remainingParts by remember { mutableStateOf<List<List<MediaEntity>>>(emptyList()) }
+    var partNumber by remember { mutableIntStateOf(0) }
+    var partCount by remember { mutableIntStateOf(0) }
+    var handled by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var chosenAll by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var totalTrashed by remember { mutableIntStateOf(0) }
+    var totalSlim by remember { mutableStateOf(SlimBatch.Result(0, 0, 0, false)) }
+    val slim = rule.action == CleanupAction.SLIM
+    var progress by remember { mutableStateOf("") }
+    // Assigned below, once both launchers exist (each part's result starts the next part).
+    var startNextPart: () -> Unit = {}
+
+    /** All parts done, or the user stopped confirming: report and leave if anything happened. */
+    fun finish(stoppedEarly: Boolean) {
+        scope.launch {
+            // Only files the user left unmarked become "keep"; marked ones not reached stay suggested.
+            runCatching { withContext(Dispatchers.IO) { if (handled.isNotEmpty()) rememberKept(chosenAll) } }
+            val left = if (stoppedEarly) " The rest was left as it is." else ""
+            val message = when {
+                slim && (totalSlim.done > 0 || totalSlim.skipped > 0) ->
+                    SlimBatch.summary(totalSlim, "files") + (if (totalSlim.done > 0) " Undo in History for $BACKUP_DAYS days." else "") + left
+                !slim && totalTrashed > 0 -> "Moved $totalTrashed to the trash (restorable for 30 days).$left"
+                else -> null
+            }
+            message?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+            applying = false
+            progress = ""
+            if (message != null) onBack()
+        }
+    }
+
     val trashLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         val removed = pendingRemoval
+        if (result.resultCode != Activity.RESULT_OK) {
+            finish(stoppedEarly = true)
+            return@rememberLauncherForActivityResult
+        }
         scope.launch {
-            if (result.resultCode == Activity.RESULT_OK) {
-                // The files are in the trash already; bookkeeping problems must not close the app.
-                runCatching {
-                    ActionLog.record(
-                        c.db, ActionKind.TRASHED, "Moved ${removed.size} ${rule.title.lowercase()} to the trash",
-                        removed.size, ActionPayload(uris = removed.map { it.uri }),
-                    )
-                    c.db.media().delete(removed.map { it.id })
-                    rememberKept(removed.map { it.id }.toSet())
-                }
-                Toast.makeText(context, "Moved ${removed.size} to the trash (restorable for 30 days).", Toast.LENGTH_LONG).show()
-                onBack()
+            // The files are in the trash already; bookkeeping problems must not close the app.
+            runCatching {
+                ActionLog.record(
+                    c.db, ActionKind.TRASHED, "Moved ${removed.size} ${rule.title.lowercase()} to the trash",
+                    removed.size, ActionPayload(uris = removed.map { it.uri }),
+                )
+                c.db.media().delete(removed.map { it.id })
             }
-            applying = false
+            totalTrashed += removed.size
+            handled = handled + removed.map { it.id }
+            startNextPart()
         }
     }
 
     // "Make smaller in place": needs write access first, then edits each file with a backup.
-    val slim = rule.action == CleanupAction.SLIM
-    var progress by remember { mutableStateOf("") }
     val writeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         val chosen = pendingRemoval
         if (result.resultCode != Activity.RESULT_OK) {
-            applying = false
+            finish(stoppedEarly = true)
             return@rememberLauncherForActivityResult
         }
         scope.launch {
             val transform = SlimTransforms.forRule(rule, c.settings.current().photoLevel, context.cacheDir)
             if (transform == null) {
-                applying = false
+                finish(stoppedEarly = true)
                 return@launch
             }
-            val result = withContext(Dispatchers.IO) {
-                val r = c.slimBatch.run(
+            val part = if (partCount > 1) "part $partNumber of $partCount: " else ""
+            val r = withContext(Dispatchers.IO) {
+                c.slimBatch.run(
                     chosen, rule,
                     allowResize = rule == CleanupRule.OLD_PHOTOS,
                     title = { n, saved -> "${rule.title}: made $n smaller, saved ${formatBytes(saved)}" },
-                    onProgress = { i -> progress = "${i + 1} / ${chosen.size}" },
+                    onProgress = { i -> progress = "$part${i + 1} / ${chosen.size}" },
                     transform = transform,
                 )
-                rememberKept(chosen.map { it.id }.toSet())
-                r
             }
-            Toast.makeText(
-                context,
-                SlimBatch.summary(result, "files") + if (result.done > 0) " Undo in History for $BACKUP_DAYS days." else "",
-                Toast.LENGTH_LONG,
-            ).show()
-            applying = false
-            onBack()
+            totalSlim = SlimBatch.Result(totalSlim.done + r.done, totalSlim.skipped + r.skipped, totalSlim.saved + r.saved, r.stoppedForSpace)
+            handled = handled + chosen.map { it.id }
+            if (r.stoppedForSpace) finish(stoppedEarly = true) else startNextPart()
+        }
+    }
+
+    startNextPart = {
+        val next = remainingParts.firstOrNull()
+        if (next == null) {
+            finish(stoppedEarly = false)
+        } else {
+            remainingParts = remainingParts.drop(1)
+            partNumber++
+            pendingRemoval = next
+            progress = if (partCount > 1) "part $partNumber of $partCount" else ""
+            launchConsent(context, if (slim) writeLauncher else trashLauncher, onFailed = { finish(stoppedEarly = partNumber > 1) }) {
+                val uris = next.map { Uri.parse(it.uri) }
+                if (slim) c.actions.writeRequest(uris) else c.actions.trashRequest(uris)
+            }
         }
     }
 
@@ -193,23 +239,24 @@ fun CleanupRuleScreen(rule: CleanupRule, onBack: () -> Unit) {
                             applying = true
                             if (toRemove.isEmpty()) {
                                 scope.launch { rememberKept(emptySet()); applying = false; onBack() }
-                            } else if (slim) {
-                                pendingRemoval = toRemove
-                                launchConsent(context, writeLauncher, onFailed = { applying = false }) {
-                                    c.actions.writeRequest(toRemove.map { Uri.parse(it.uri) })
-                                }
                             } else {
-                                pendingRemoval = toRemove
-                                launchConsent(context, trashLauncher, onFailed = { applying = false }) {
-                                    c.actions.trashRequest(toRemove.map { Uri.parse(it.uri) })
-                                }
+                                // Everything shown is either handled or kept: the kept ones are remembered at the end.
+                                remainingParts = toRemove.chunked(MediaActions.MAX_PER_REQUEST)
+                                partCount = remainingParts.size
+                                partNumber = 0
+                                handled = emptySet()
+                                chosenAll = toRemove.map { it.id }.toSet()
+                                totalTrashed = 0
+                                totalSlim = SlimBatch.Result(0, 0, 0, false)
+                                startNextPart()
                             }
                         },
                     ) {
                         val savings = sections.orEmpty().sumOf { s -> s.items.filter { it.id in marked }.sumOf { s.savings(it) } }
                         Text(
                             when {
-                                applying && slim -> "Working… $progress"
+                                applying && progress.isNotEmpty() -> "Working… $progress"
+                                applying -> "Working…"
                                 toRemove.isEmpty() -> "Keep all"
                                 slim -> "Slim ${toRemove.size} (saves ${formatBytes(savings)}), keep the rest"
                                 else -> "Remove ${toRemove.size} (${formatBytes(savings)}), keep the rest"

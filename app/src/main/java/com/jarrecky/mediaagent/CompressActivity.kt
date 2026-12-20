@@ -37,6 +37,8 @@ import com.jarrecky.mediaagent.domain.compression.CompressionLevel
 import com.jarrecky.mediaagent.domain.compression.PhotoLevel
 import com.jarrecky.mediaagent.platform.PhotoRecompressor
 import com.jarrecky.mediaagent.ui.formatBytes
+import com.jarrecky.mediaagent.ui.launchConsent
+import com.jarrecky.mediaagent.platform.MediaActions
 import com.jarrecky.mediaagent.ui.theme.MediaAgentTheme
 import com.jarrecky.mediaagent.work.WorkScheduler
 import kotlinx.coroutines.Dispatchers
@@ -154,8 +156,9 @@ class CompressActivity : ComponentActivity() {
                     TextButton(enabled = !working, onClick = {
                         working = true
                         if (photos.isNotEmpty()) {
-                            val request = MediaStore.createWriteRequest(contentResolver, photos.map { Uri.parse(it.uri) })
-                            writeLauncher.launch(IntentSenderRequest.Builder(request.intentSender).build())
+                            launchConsent(this@CompressActivity, writeLauncher, onFailed = { working = false }) {
+                                c.actions.writeRequest(photos.take(MediaActions.MAX_PER_REQUEST).map { Uri.parse(it.uri) })
+                            }
                         } else {
                             scope.launch {
                                 val queued = queueVideos()

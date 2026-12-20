@@ -127,11 +127,12 @@ class SlimBatch(private val c: AppContainer, private val context: Context) {
                 newest.delete()
             }
         }
-        if (recovered.isNotEmpty()) {
+        // One entry per confirmation-sized part, so each can be undone with one confirmation.
+        recovered.chunked(MediaActions.MAX_PER_REQUEST).forEach { part ->
             ActionLog.record(
                 c.db, ActionKind.REPLACED_IN_PLACE,
-                "Made ${recovered.size} photos smaller before the app closed unexpectedly",
-                recovered.size, ActionPayload(replaced = recovered),
+                "Made ${part.size} photos smaller before the app closed unexpectedly",
+                part.size, ActionPayload(replaced = part),
             )
         }
     }

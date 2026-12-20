@@ -386,3 +386,19 @@ place where Android is asked to confirm a change to the user's files:
   a message with Android's reason and the screen stays usable (cleanup sheets, compressed
   videos, old videos, event review, undo in History).
 - Bookkeeping after files went to the trash (History entry, database) can't close the app either.
+
+## claude/fix-request-limit — Android's limit of files per confirmation
+
+Found thanks to the message from the previous fix: Android rejects a confirmation request for more
+than 2,000 files ("URI list restricted to 2000 items"). Slimming 3,561 motion photos asked for all
+of them at once; before the previous fix that rejection closed the app (the crash reported
+first), after it the user got the message.
+- Cleanup sheets now work in **parts of 1,000 files**: one Android confirmation per part, each
+  part processed before the next confirmation. Each part gets its own History entry, so each
+  can be undone with one confirmation. Cancelling a later confirmation keeps what was already
+  done and leaves the rest marked for next time (only files the user unmarked become "keep").
+- The button shows "Working… part 2 of 4: 345 / 1000".
+- The same limit is used for event review (already split), recovered undo entries, "Move
+  originals to trash" for compressed videos (first 1,000, the rest on the next tap) and
+  "Compress" from the share menu (first 1,000).
+- 1,000 rather than 2,000: room for other Android versions and phone makers, and shorter parts.

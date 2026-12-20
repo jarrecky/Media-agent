@@ -30,6 +30,14 @@ class MediaActions(private val context: Context) {
 
     fun trashRequest(uris: List<Uri>): PendingIntent = MediaStore.createTrashRequest(resolver, existing(uris).ifEmpty { throw NothingLeft() }, true)
 
+    companion object {
+        /**
+         * Files per confirmation. Android rejects longer lists ("URI list restricted to 2000
+         * items"); half of that leaves room for other versions and keeps each part short.
+         */
+        const val MAX_PER_REQUEST = 1000
+    }
+
     /** None of the files of a request exist any more. */
     class NothingLeft : IllegalStateException("These files are no longer on the phone.")
 

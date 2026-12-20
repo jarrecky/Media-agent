@@ -364,6 +364,6 @@ class ReviewViewModel(app: Application, private val eventId: Long) : AndroidView
         val NOT_FOR_ALBUM = setOf("SCREENSHOT", "DOCUMENT")
 
         /** Keeps each consent request well below Binder's transaction size limit. */
-        private const val CONSENT_CHUNK = 1000
+        private const val CONSENT_CHUNK = com.jarrecky.mediaagent.platform.MediaActions.MAX_PER_REQUEST
     }
 }

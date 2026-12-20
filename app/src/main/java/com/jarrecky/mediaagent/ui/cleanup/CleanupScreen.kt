@@ -154,10 +154,12 @@ fun CleanupScreen(onBack: () -> Unit, onOpenOldVideos: () -> Unit) {
                         Button(
                             modifier = Modifier.fillMaxWidth(),
                             onClick = {
-                                pending = ready
-                                launchConsent(context, launcher, onFailed = {}) { c.actions.trashRequest(ready.map { Uri.parse(it.sourceUri) }) }
+                                // One confirmation takes a limited number of files; the rest stays for the next tap.
+                                val batch = ready.take(com.jarrecky.mediaagent.platform.MediaActions.MAX_PER_REQUEST)
+                                pending = batch
+                                launchConsent(context, launcher, onFailed = {}) { c.actions.trashRequest(batch.map { Uri.parse(it.sourceUri) }) }
                             },
-                        ) { Text("Move ${ready.size} originals to trash") }
+                        ) { Text("Move ${minOf(ready.size, com.jarrecky.mediaagent.platform.MediaActions.MAX_PER_REQUEST)} originals to trash") }
                     } else if (queued.isEmpty()) {
                         Text("Nothing to clean up right now.")
                     }
