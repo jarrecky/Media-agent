@@ -79,6 +79,7 @@ import com.jarrecky.mediaagent.work.SlimTransforms
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.jarrecky.mediaagent.ui.formatBytes
+import com.jarrecky.mediaagent.ui.launchConsent
 import com.jarrecky.mediaagent.work.CleanupSection
 import kotlinx.coroutines.launch
 
@@ -114,12 +115,15 @@ fun CleanupRuleScreen(rule: CleanupRule, onBack: () -> Unit) {
         val removed = pendingRemoval
         scope.launch {
             if (result.resultCode == Activity.RESULT_OK) {
-                ActionLog.record(
-                    c.db, ActionKind.TRASHED, "Moved ${removed.size} ${rule.title.lowercase()} to the trash",
-                    removed.size, ActionPayload(uris = removed.map { it.uri }),
-                )
-                c.db.media().delete(removed.map { it.id })
-                rememberKept(removed.map { it.id }.toSet())
+                // The files are in the trash already; bookkeeping problems must not close the app.
+                runCatching {
+                    ActionLog.record(
+                        c.db, ActionKind.TRASHED, "Moved ${removed.size} ${rule.title.lowercase()} to the trash",
+                        removed.size, ActionPayload(uris = removed.map { it.uri }),
+                    )
+                    c.db.media().delete(removed.map { it.id })
+                    rememberKept(removed.map { it.id }.toSet())
+                }
                 Toast.makeText(context, "Moved ${removed.size} to the trash (restorable for 30 days).", Toast.LENGTH_LONG).show()
                 onBack()
             }
@@ -191,12 +195,14 @@ fun CleanupRuleScreen(rule: CleanupRule, onBack: () -> Unit) {
                                 scope.launch { rememberKept(emptySet()); applying = false; onBack() }
                             } else if (slim) {
                                 pendingRemoval = toRemove
-                                val request = c.actions.writeRequest(toRemove.map { Uri.parse(it.uri) })
-                                writeLauncher.launch(IntentSenderRequest.Builder(request.intentSender).build())
+                                launchConsent(context, writeLauncher, onFailed = { applying = false }) {
+                                    c.actions.writeRequest(toRemove.map { Uri.parse(it.uri) })
+                                }
                             } else {
                                 pendingRemoval = toRemove
-                                val request = c.actions.trashRequest(toRemove.map { Uri.parse(it.uri) })
-                                trashLauncher.launch(IntentSenderRequest.Builder(request.intentSender).build())
+                                launchConsent(context, trashLauncher, onFailed = { applying = false }) {
+                                    c.actions.trashRequest(toRemove.map { Uri.parse(it.uri) })
+                                }
                             }
                         },
                     ) {

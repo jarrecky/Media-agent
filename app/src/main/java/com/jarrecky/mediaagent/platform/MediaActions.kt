@@ -24,9 +24,40 @@ class MediaActions(private val context: Context) {
     fun canManageMediaWithoutAsking(): Boolean =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && MediaStore.canManageMedia(context)
 
-    fun writeRequest(uris: List<Uri>): PendingIntent = MediaStore.createWriteRequest(resolver, uris)
+    // Requests only name files that still exist: a photo deleted in the gallery since the last scan
+    // would otherwise make Android reject the whole request.
+    fun writeRequest(uris: List<Uri>): PendingIntent = MediaStore.createWriteRequest(resolver, existing(uris).ifEmpty { throw NothingLeft() })
 
-    fun trashRequest(uris: List<Uri>): PendingIntent = MediaStore.createTrashRequest(resolver, uris, true)
+    fun trashRequest(uris: List<Uri>): PendingIntent = MediaStore.createTrashRequest(resolver, existing(uris).ifEmpty { throw NothingLeft() }, true)
+
+    /** None of the files of a request exist any more. */
+    class NothingLeft : IllegalStateException("These files are no longer on the phone.")
+
+    /**
+     * The [uris] whose media item still exists (trashed ones count). Uris whose id can't be
+     * checked are kept, so a failed check never drops a file the user chose.
+     */
+    fun existing(uris: List<Uri>): List<Uri> {
+        val ids = uris.mapNotNull { runCatching { android.content.ContentUris.parseId(it) }.getOrNull()?.takeIf { id -> id >= 0 } }
+        if (ids.size != uris.size) return uris
+        val found = HashSet<Long>()
+        val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
+        try {
+            for (chunk in ids.chunked(500)) {
+                val args = android.os.Bundle().apply {
+                    putString(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION, "${MediaStore.MediaColumns._ID} IN (${chunk.joinToString(",")})")
+                    putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
+                    putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE)
+                }
+                resolver.query(collection, arrayOf(MediaStore.MediaColumns._ID), args, null)?.use { c ->
+                    while (c.moveToNext()) found += c.getLong(0)
+                } ?: return uris
+            }
+        } catch (e: Exception) {
+            return uris
+        }
+        return uris.filterIndexed { i, _ -> ids[i] in found }
+    }
 
     /** Restores items from the system trash (they stay there for 30 days). */
     fun untrashRequest(uris: List<Uri>): PendingIntent = MediaStore.createTrashRequest(resolver, uris, false)

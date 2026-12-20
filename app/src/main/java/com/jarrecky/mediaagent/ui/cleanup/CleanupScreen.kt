@@ -47,6 +47,7 @@ import com.jarrecky.mediaagent.MediaAgentApp
 import com.jarrecky.mediaagent.data.db.CompressionTaskEntity
 import com.jarrecky.mediaagent.data.db.TaskStatus
 import com.jarrecky.mediaagent.ui.formatBytes
+import com.jarrecky.mediaagent.ui.launchConsent
 import com.jarrecky.mediaagent.work.WorkScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -154,8 +155,7 @@ fun CleanupScreen(onBack: () -> Unit, onOpenOldVideos: () -> Unit) {
                             modifier = Modifier.fillMaxWidth(),
                             onClick = {
                                 pending = ready
-                                val request = c.actions.trashRequest(ready.map { Uri.parse(it.sourceUri) })
-                                launcher.launch(IntentSenderRequest.Builder(request.intentSender).build())
+                                launchConsent(context, launcher, onFailed = {}) { c.actions.trashRequest(ready.map { Uri.parse(it.sourceUri) }) }
                             },
                         ) { Text("Move ${ready.size} originals to trash") }
                     } else if (queued.isEmpty()) {

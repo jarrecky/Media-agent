@@ -69,6 +69,7 @@ import com.jarrecky.mediaagent.data.db.CompressionTaskEntity
 import com.jarrecky.mediaagent.data.db.TaskStatus
 import com.jarrecky.mediaagent.domain.compression.CompressionLevel
 import com.jarrecky.mediaagent.ui.formatBytes
+import com.jarrecky.mediaagent.ui.launchConsent
 import com.jarrecky.mediaagent.work.WorkScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -156,8 +157,9 @@ fun OldVideosScreen(onBack: () -> Unit) {
                                     applying = false
                                 } else {
                                     pendingTrash = trash
-                                    val request = c.actions.trashRequest(trash.map { Uri.parse(it.first.sourceUri) })
-                                    trashLauncher.launch(IntentSenderRequest.Builder(request.intentSender).build())
+                                    launchConsent(context, trashLauncher, onFailed = { applying = false }) {
+                                        c.actions.trashRequest(trash.map { Uri.parse(it.first.sourceUri) })
+                                    }
                                 }
                             }
                         },

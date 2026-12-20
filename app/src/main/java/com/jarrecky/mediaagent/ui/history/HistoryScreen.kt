@@ -114,7 +114,10 @@ fun HistoryScreen(onBack: () -> Unit) {
                                         return@OutlinedButton
                                     }
                                     if (consent == null) finish(entry)
-                                    else consentLauncher.launch(IntentSenderRequest.Builder(consent.intentSender).build())
+                                    else runCatching { consentLauncher.launch(IntentSenderRequest.Builder(consent.intentSender).build()) }.onFailure {
+                                        undoing = null
+                                        Toast.makeText(context, "Android didn't accept the request (${it.message}).", Toast.LENGTH_LONG).show()
+                                    }
                                 },
                             ) { Text("Undo") }
                         }

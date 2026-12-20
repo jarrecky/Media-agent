@@ -373,3 +373,16 @@ Changes:
   instead of after 7 days.
 - **Crash report kept on the phone**: if the app closes unexpectedly, Settings shows "The app
   closed unexpectedly" with Share, so the exact cause can be sent. Nothing is sent automatically.
+
+## claude/fix-consent-crash — app closing when trashing ~100 duplicate photos
+
+Reported: removing 100 duplicate photos at once closes the app, repeatably. No crash report yet
+(Settings → "The app closed unexpectedly" → Share will give the exact cause). Hardened every
+place where Android is asked to confirm a change to the user's files:
+- Requests only name files that still exist (checked in Android's media database, trashed ones
+  included): a photo deleted in the gallery since the last scan can make Android reject the
+  whole request. If none are left, the user is told and nothing happens.
+- Creating or showing Android's confirmation dialog can no longer close the app: the user gets
+  a message with Android's reason and the screen stays usable (cleanup sheets, compressed
+  videos, old videos, event review, undo in History).
+- Bookkeeping after files went to the trash (History entry, database) can't close the app either.

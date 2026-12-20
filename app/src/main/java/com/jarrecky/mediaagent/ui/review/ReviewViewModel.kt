@@ -256,10 +256,27 @@ class ReviewViewModel(app: Application, private val eventId: Long) : AndroidView
             is Step.Move -> step.items.map { Uri.parse(it.uri) }
             is Step.Trash -> step.items.map { Uri.parse(it.uri) }
         }
-        _consent.value = when (step) {
-            is Step.Move -> c.actions.writeRequest(uris)
-            is Step.Trash -> c.actions.trashRequest(uris)
+        val request = try {
+            when (step) {
+                is Step.Move -> c.actions.writeRequest(uris)
+                is Step.Trash -> c.actions.trashRequest(uris)
+            }
+        } catch (e: com.jarrecky.mediaagent.platform.MediaActions.NothingLeft) {
+            // The files of this step are gone already: nothing to ask, go on with the rest.
+            steps.removeFirstOrNull()
+            return nextStep()
+        } catch (e: Exception) {
+            steps.clear()
+            _state.update {
+                it.copy(
+                    applying = false,
+                    message = "Android didn't accept the request (${e.message}). " +
+                        if (anyStepDone) "Some changes were already made." else "Nothing was changed.",
+                )
+            }
+            return
         }
+        _consent.value = request
     }
 
     /** Called with the result of the system dialog launched for [consent]. */

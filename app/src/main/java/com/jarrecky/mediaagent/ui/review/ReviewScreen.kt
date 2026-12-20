@@ -108,7 +108,10 @@ fun ReviewScreen(eventId: Long, onBack: () -> Unit) {
         vm.onConsentResult(it.resultCode == Activity.RESULT_OK)
     }
     LaunchedEffect(consent) {
-        consent?.let { launcher.launch(IntentSenderRequest.Builder(it.intentSender).build()) }
+        consent?.let {
+            // If Android can't show its dialog, treat it as "not confirmed" instead of closing the app.
+            runCatching { launcher.launch(IntentSenderRequest.Builder(it.intentSender).build()) }.onFailure { vm.onConsentResult(false) }
+        }
     }
     // Leaving the screen happens exactly once, keyed only on "finished". (It used to share an
     // effect with the message; clearing the message restarted it and navigated back a second
