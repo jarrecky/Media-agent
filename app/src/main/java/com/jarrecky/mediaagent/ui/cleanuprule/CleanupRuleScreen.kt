@@ -71,8 +71,10 @@ import com.jarrecky.mediaagent.data.log.ActionPayload
 import com.jarrecky.mediaagent.domain.cleanup.CleanupRule
 import com.jarrecky.mediaagent.domain.cleanup.CleanupAction
 import com.jarrecky.mediaagent.data.log.BACKUP_DAYS
-import com.jarrecky.mediaagent.data.log.Replaced
-import com.jarrecky.mediaagent.platform.InPlaceEditor
+import com.jarrecky.mediaagent.platform.SlimBatch
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalView
 import com.jarrecky.mediaagent.work.SlimTransforms
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -135,38 +137,25 @@ fun CleanupRuleScreen(rule: CleanupRule, onBack: () -> Unit) {
             return@rememberLauncherForActivityResult
         }
         scope.launch {
-            val transform = SlimTransforms.forRule(rule, c.settings.current().photoLevel, context.cacheDir) ?: return@launch
-            val done = mutableListOf<Replaced>()
-            var saved = 0L
-            withContext(Dispatchers.IO) {
-                for ((i, m) in chosen.withIndex()) {
-                    progress = "${i + 1} / ${chosen.size}"
-                    when (val outcome = c.inPlace.edit(Uri.parse(m.uri), m.id, allowResize = rule == CleanupRule.OLD_PHOTOS, transform = transform)) {
-                        is InPlaceEditor.Outcome.Done -> {
-                            done += Replaced(m.id, m.uri, outcome.backup.absolutePath, rule.name)
-                            saved += m.sizeBytes - outcome.newSize
-                            c.db.media().setSize(m.id, outcome.newSize)
-                            if (rule == CleanupRule.MOTION_PHOTOS) c.db.media().setMotion(m.id, false, null)
-                            if (rule == CleanupRule.OLD_PHOTOS) c.db.media().setSlimmed(m.id, true)
-                        }
-                        // Not changed (e.g. not really smaller): don't suggest it again.
-                        is InPlaceEditor.Outcome.Skipped ->
-                            c.db.reviewDecisions().upsert(listOf(ReviewDecisionEntity(m.id, rule.name, "KEEP", System.currentTimeMillis())))
-                    }
-                }
-                if (done.isNotEmpty()) {
-                    ActionLog.record(
-                        c.db, ActionKind.REPLACED_IN_PLACE, "${rule.title}: made ${done.size} smaller, saved ${formatBytes(saved)}",
-                        done.size, ActionPayload(replaced = done),
-                    )
-                }
-                rememberKept(chosen.map { it.id }.toSet())
+            val transform = SlimTransforms.forRule(rule, c.settings.current().photoLevel, context.cacheDir)
+            if (transform == null) {
+                applying = false
+                return@launch
             }
-            val skipped = chosen.size - done.size
+            val result = withContext(Dispatchers.IO) {
+                val r = c.slimBatch.run(
+                    chosen, rule,
+                    allowResize = rule == CleanupRule.OLD_PHOTOS,
+                    title = { n, saved -> "${rule.title}: made $n smaller, saved ${formatBytes(saved)}" },
+                    onProgress = { i -> progress = "${i + 1} / ${chosen.size}" },
+                    transform = transform,
+                )
+                rememberKept(chosen.map { it.id }.toSet())
+                r
+            }
             Toast.makeText(
                 context,
-                "Saved ${formatBytes(saved)} on ${done.size} files" + (if (skipped > 0) "; $skipped left unchanged" else "") +
-                    ". Undo in History for ${BACKUP_DAYS} days.",
+                SlimBatch.summary(result, "files") + if (result.done > 0) " Undo in History for $BACKUP_DAYS days." else "",
                 Toast.LENGTH_LONG,
             ).show()
             applying = false
@@ -174,11 +163,19 @@ fun CleanupRuleScreen(rule: CleanupRule, onBack: () -> Unit) {
         }
     }
 
+    // A long batch runs while this screen is open: keep the screen on and don't let Back cancel it.
+    val view = LocalView.current
+    DisposableEffect(applying) {
+        view.keepScreenOn = applying
+        onDispose { view.keepScreenOn = false }
+    }
+    BackHandler(enabled = applying) { }
+
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(rule.title) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
+                navigationIcon = { IconButton(onClick = onBack, enabled = !applying) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
             )
         },
         bottomBar = {

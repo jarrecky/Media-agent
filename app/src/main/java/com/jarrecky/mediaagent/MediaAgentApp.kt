@@ -19,7 +19,10 @@ class MediaAgentApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        com.jarrecky.mediaagent.platform.CrashReport.install(this)
         container.notifier.createChannels()
+        // Give back the undo of photos changed by a batch that was interrupted (crash, phone off).
+        scope.launch(Dispatchers.IO) { runCatching { container.slimBatch.recoverOrphanedBackups() } }
         scope.launch {
             val s = container.settings.current()
             if (s.onboardingDone) {

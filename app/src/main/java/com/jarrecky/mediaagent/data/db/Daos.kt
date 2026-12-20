@@ -333,6 +333,13 @@ interface ActionLogDao {
 
     @Query("UPDATE action_log SET undoneAt = :at WHERE id = :id")
     suspend fun markUndone(id: Long, at: Long)
+
+    @Query("UPDATE action_log SET title = :title, itemCount = :itemCount, payload = :payload WHERE id = :id")
+    suspend fun updateContent(id: Long, title: String, itemCount: Int, payload: String)
+
+    /** Payloads of in-place edits, to tell which backups are still referenced. */
+    @Query("SELECT payload FROM action_log WHERE kind = 'REPLACED_IN_PLACE'")
+    suspend fun replacedPayloads(): List<String>
 }
 
 @Dao

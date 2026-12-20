@@ -38,6 +38,7 @@ class AppContainer(context: Context) {
     val models = ModelManager(app)
     val protection = ProtectionChecker(app, settings, db)
     val inPlace = InPlaceEditor(app)
+    val slimBatch by lazy { com.jarrecky.mediaagent.platform.SlimBatch(this, app) }
     val recycleBin = RecycleBin(app)
     val storage = StorageAnalyzer(app)
     val apps = AppInventory(app)

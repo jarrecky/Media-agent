@@ -67,7 +67,7 @@ data class ActionPayload(
 object ActionLog {
     val json = Json { ignoreUnknownKeys = true }
 
-    suspend fun record(db: AppDatabase, kind: ActionKind, title: String, itemCount: Int, payload: ActionPayload) {
+    suspend fun record(db: AppDatabase, kind: ActionKind, title: String, itemCount: Int, payload: ActionPayload): Long =
         db.actionLog().insert(
             ActionLogEntity(
                 at = System.currentTimeMillis(),
@@ -77,7 +77,10 @@ object ActionLog {
                 payload = json.encodeToString(ActionPayload.serializer(), payload),
             ),
         )
-    }
+
+    /** Rewrites an entry that grows while a long batch runs (so a crash midway keeps the undo data). */
+    suspend fun update(db: AppDatabase, id: Long, title: String, itemCount: Int, payload: ActionPayload) =
+        db.actionLog().updateContent(id, title, itemCount, json.encodeToString(ActionPayload.serializer(), payload))
 
     fun payloadOf(entry: ActionLogEntity): ActionPayload =
         runCatching { json.decodeFromString(ActionPayload.serializer(), entry.payload) }.getOrDefault(ActionPayload())

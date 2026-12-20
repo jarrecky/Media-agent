@@ -341,3 +341,35 @@ Shizuku". Branches continue the stack from `claude/photo-compression`:
 - **Lists of rows** (cleanup suggestions, storage tools) are one "sheet" with hairline dividers instead of a stack of identical cards. Shape hierarchy: prints 3 dp, small 8, medium 14, large 20, extra-large 28.
 - **Storage colours** use muted archival tones; pencil red/yellow are kept out so a segment never reads as "remove" or "keep".
 - The design was checked with temporary Robolectric screenshots (light and dark); that test and its dependencies were not committed to keep the build lean.
+
+## claude/fix-bulk-slim — crash when slimming thousands of motion photos
+
+Reported: the app closed while removing the motion part of 3,000+ old photos (3.6 GB). No crash
+log was available, but the batch code had several ways to bring the whole app down:
+- a full copy of every original was written as the undo backup without checking free space,
+  and a full disk threw an error outside any error handling (3,000 photos meant as much space
+  again as the photos themselves);
+- a photo deleted meanwhile, an unusual file or one too large for memory threw instead of being
+  skipped;
+- the History entry was only written at the end, so photos changed before the crash had no undo.
+
+Changes:
+- **Motion photos keep a compact backup**: only the cut-off video and the few bytes of the
+  flipped XMP flag (`BackupDelta`). Restoring checks that the photo is still exactly the edited
+  version (size and CRC32) and refuses otherwise. Recompressed photos still keep a full copy.
+- **Free space is checked before each backup**, leaving 1 GB free. When it runs out the batch
+  stops cleanly, says so, and the rest can be done later.
+- **Any problem with one file skips that file** (including running out of memory); it never
+  ends the app.
+- **History is written as the batch goes** (first file, then every 50), so an interrupted
+  batch can still be undone.
+- **Recovery at start-up**: backups that no History entry knows about (left by the crash in the
+  older version) are checked: if the photo really was made smaller, one History entry "Made N
+  photos smaller before the app closed unexpectedly" brings back the undo; backups of photos
+  that were never changed are deleted.
+- While a batch runs the screen stays on and Back is disabled, so leaving the screen can't stop
+  it halfway.
+- Settings → Advanced access → **Undo backups: Free now** gives up undo to free the space at once
+  instead of after 7 days.
+- **Crash report kept on the phone**: if the app closes unexpectedly, Settings shows "The app
+  closed unexpectedly" with Share, so the exact cause can be sent. Nothing is sent automatically.

@@ -97,6 +97,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenCategories: () -> Unit) {
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            CrashReportRow()
             Section("Finding events")
             Text(
                 "Home: ${st.homeLabel ?: if (st.home != null) "set" else "not detected yet"}" + if (st.homeSetManually) " (chosen by you)" else " (automatic)",
@@ -128,6 +129,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenCategories: () -> Unit) {
 
             Section("Advanced access")
             AdvancedAccessSection()
+            UndoBackupsRow()
 
             Section("Protected files")
             Text(
@@ -501,6 +503,64 @@ private fun AdvancedAccessSection() {
             },
             dismissButton = { TextButton(onClick = { confirmEmpty = false }) { Text("Cancel") } },
         )
+    }
+}
+
+/**
+ * Photos made smaller in place keep their original bytes for undo for a week; only then is the
+ * space really free. After a big batch the user may prefer the space now.
+ */
+@Composable
+private fun UndoBackupsRow() {
+    val context = LocalContext.current
+    val c = remember { MediaAgentApp.container(context) }
+    val scope = rememberCoroutineScope()
+    var version by remember { mutableStateOf(0) }
+    var bytes by remember { mutableStateOf<Long?>(null) }
+    androidx.compose.runtime.LaunchedEffect(version) { bytes = withContext(Dispatchers.IO) { c.inPlace.backupsSize() } }
+    var confirm by remember { mutableStateOf(false) }
+    val size = bytes ?: return
+    if (size == 0L) return
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Undo backups", style = MaterialTheme.typography.bodyLarge)
+            Text(
+                "${formatBytes(size)} kept so photos made smaller can be restored from History. Deleted automatically after ${com.jarrecky.mediaagent.data.log.BACKUP_DAYS} days.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        TextButton(onClick = { confirm = true }) { Text("Free now") }
+    }
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text("Free ${formatBytes(size)} now?") },
+            text = { Text("The photos stay as they are now (smaller). Their earlier versions are deleted, so History can't restore them any more.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirm = false
+                    scope.launch { withContext(Dispatchers.IO) { c.inPlace.deleteAllBackups() }; version++ }
+                }) { Text("Free now") }
+            },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun CrashReportRow() {
+    val context = LocalContext.current
+    var report by remember { mutableStateOf(com.jarrecky.mediaagent.platform.CrashReport.last(context)) }
+    val text = report ?: return
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("The app closed unexpectedly", style = MaterialTheme.typography.bodyLarge)
+            Text("A report of what went wrong is kept on this phone. Share it so the problem can be fixed.", style = MaterialTheme.typography.bodySmall)
+        }
+        Column {
+            TextButton(onClick = { context.startActivity(com.jarrecky.mediaagent.platform.CrashReport.shareIntent(text)) }) { Text("Share") }
+            TextButton(onClick = { com.jarrecky.mediaagent.platform.CrashReport.clear(context); report = null }) { Text("Dismiss") }
+        }
     }
 }
 

@@ -32,14 +32,9 @@ import androidx.compose.ui.unit.dp
 import com.jarrecky.mediaagent.data.db.CompressionTaskEntity
 import com.jarrecky.mediaagent.data.db.MediaEntity
 import com.jarrecky.mediaagent.data.db.TaskStatus
-import com.jarrecky.mediaagent.data.log.ActionKind
-import com.jarrecky.mediaagent.data.log.ActionLog
-import com.jarrecky.mediaagent.data.log.ActionPayload
 import com.jarrecky.mediaagent.data.log.BACKUP_DAYS
-import com.jarrecky.mediaagent.data.log.Replaced
 import com.jarrecky.mediaagent.domain.compression.CompressionLevel
 import com.jarrecky.mediaagent.domain.compression.PhotoLevel
-import com.jarrecky.mediaagent.platform.InPlaceEditor
 import com.jarrecky.mediaagent.platform.PhotoRecompressor
 import com.jarrecky.mediaagent.ui.formatBytes
 import com.jarrecky.mediaagent.ui.theme.MediaAgentTheme
@@ -110,27 +105,18 @@ class CompressActivity : ComponentActivity() {
             }
             scope.launch {
                 val recompressor = PhotoRecompressor(cacheDir)
-                val done = mutableListOf<Replaced>()
-                var saved = 0L
-                withContext(Dispatchers.IO) {
-                    for (p in photos) {
-                        val outcome = c.inPlace.edit(Uri.parse(p.uri), p.id, allowResize = true) { recompressor.recompress(it, photoLevel) }
-                        if (outcome is InPlaceEditor.Outcome.Done) {
-                            done += Replaced(p.id, p.uri, outcome.backup.absolutePath)
-                            saved += p.sizeBytes - outcome.newSize
-                            c.db.media().setSize(p.id, outcome.newSize)
-                            c.db.media().setSlimmed(p.id, true)
-                        }
-                    }
-                    if (done.isNotEmpty()) {
-                        ActionLog.record(c.db, ActionKind.REPLACED_IN_PLACE, "Compressed ${done.size} chosen photos, saved ${formatBytes(saved)}", done.size, ActionPayload(replaced = done))
-                    }
+                val result = withContext(Dispatchers.IO) {
+                    c.slimBatch.run(
+                        photos, rule = null, allowResize = true,
+                        title = { n, saved -> "Compressed $n chosen photos, saved ${formatBytes(saved)}" },
+                    ) { recompressor.recompress(it, photoLevel) }
                 }
                 val queued = queueVideos()
                 finishWith(
                     buildString {
-                        append("Compressed ${done.size} photos, saved ${formatBytes(saved)} (undo in History for $BACKUP_DAYS days).")
-                        if (photos.size > done.size) append(" ${photos.size - done.size} wouldn't get smaller and were left as they are.")
+                        append("Compressed ${result.done} photos, saved ${formatBytes(result.saved)} (undo in History for $BACKUP_DAYS days).")
+                        if (result.skipped > 0) append(" ${result.skipped} wouldn't get smaller and were left as they are.")
+                        if (result.stoppedForSpace) append(" Stopped early: the phone is low on free space for the undo backups.")
                         if (queued > 0) append(" $queued videos will be compressed while the phone charges.")
                     },
                 )
