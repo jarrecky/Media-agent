@@ -69,10 +69,14 @@ data class UserSettings(
     /** Suggest removing the video part of motion photos older than [motionMonths]. */
     val motionEnabled: Boolean = true,
     val motionMonths: Int = 3,
+    /** With "All files access": remove the video in the background while charging, no review needed. */
+    val motionAuto: Boolean = true,
     /** Recompress old photos in place. Off by default: unlike the other rules it lowers quality. */
     val photosEnabled: Boolean = false,
     val photoMonths: Int = 24,
     val photoLevel: PhotoLevel = PhotoLevel.MEDIUM,
+    /** With "All files access": recompress in the background while charging. Off: it lowers quality. */
+    val photosAuto: Boolean = false,
     /** Cleanups that run on their own (off by default). */
     val schedule: CleanupSchedule = CleanupSchedule(),
 )
@@ -142,6 +146,8 @@ class SettingsRepository(private val context: Context) {
         val duplicatesNotifiedAt = longPreferencesKey("scan_duplicates_notified_at")
         val motionEnabled = booleanPreferencesKey("motion_enabled")
         val motionMonths = intPreferencesKey("motion_months")
+        val motionAuto = booleanPreferencesKey("motion_auto")
+        val photosAuto = booleanPreferencesKey("photos_auto")
         val motionNotifiedAt = longPreferencesKey("scan_motion_notified_at")
         val photosEnabled = booleanPreferencesKey("photos_enabled")
         val photoMonths = intPreferencesKey("photo_months")
@@ -221,6 +227,8 @@ class SettingsRepository(private val context: Context) {
             p[K.duplicatesEnabled] = s.duplicatesEnabled
             p[K.motionEnabled] = s.motionEnabled
             p[K.motionMonths] = s.motionMonths
+            p[K.motionAuto] = s.motionAuto
+            p[K.photosAuto] = s.photosAuto
             p[K.photosEnabled] = s.photosEnabled
             p[K.photoMonths] = s.photoMonths
             p[K.photoLevel] = s.photoLevel.name
@@ -304,6 +312,8 @@ class SettingsRepository(private val context: Context) {
             duplicatesEnabled = p[K.duplicatesEnabled] ?: true,
             motionEnabled = p[K.motionEnabled] ?: true,
             motionMonths = p[K.motionMonths] ?: 3,
+            motionAuto = p[K.motionAuto] ?: true,
+            photosAuto = p[K.photosAuto] ?: false,
             photosEnabled = p[K.photosEnabled] ?: false,
             photoMonths = p[K.photoMonths] ?: 24,
             photoLevel = p[K.photoLevel]?.let { runCatching { PhotoLevel.valueOf(it) }.getOrNull() } ?: PhotoLevel.MEDIUM,

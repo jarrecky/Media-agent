@@ -51,6 +51,20 @@ class AppContainer(context: Context) {
         db, settings, scanner, photoAnalyzer, placeNamer, notifier, models,
         aiFactory = { AiAnalyzer(app, models) },
         queueCompression = { WorkScheduler.queueCompression(app, settings.current().compressOnlyWhenIdle) },
+        queueAutoSlim = { rule ->
+            val s = settings.current()
+            val auto = when (rule) {
+                com.jarrecky.mediaagent.domain.cleanup.CleanupRule.MOTION_PHOTOS -> s.motionAuto
+                com.jarrecky.mediaagent.domain.cleanup.CleanupRule.OLD_PHOTOS -> s.photosAuto
+                else -> false
+            }
+            if (auto && com.jarrecky.mediaagent.platform.AdvancedAccess.hasAllFiles()) {
+                if (cleanup.suggested(rule).first > 0) WorkScheduler.queueInPlaceSlim(app, s.compressOnlyWhenIdle)
+                true
+            } else {
+                false
+            }
+        },
         setDateTaken = actions::setDateTaken,
         protection = protection,
         cleanup = cleanup,

@@ -77,11 +77,11 @@ class InPlaceEditor(private val context: Context) {
             return if (backupDir.usableSpace < needed) Outcome.OutOfSpace(needed) else Outcome.Skipped("couldn't keep a backup")
         }
         return try {
-            resolver.openOutputStream(uri, "wt")?.use { it.write(result) } ?: error("can't write the file")
+            writeFile(uri) { it.write(result) }
             Outcome.Done(backup, result.size.toLong())
         } catch (e: Exception) {
             // Put the original back if writing went wrong halfway.
-            runCatching { resolver.openOutputStream(uri, "wt")?.use { it.write(original) } }
+            runCatching { writeFile(uri) { it.write(original) } }
             backup.delete()
             Outcome.Skipped("writing failed: ${e.message}")
         }
@@ -98,12 +98,12 @@ class InPlaceEditor(private val context: Context) {
             if (original == null) {
                 false // the file was changed since the edit: undoing would damage it
             } else {
-                resolver.openOutputStream(uri, "wt")?.use { it.write(original) } ?: error("can't write the file")
+                writeFile(uri) { it.write(original) }
                 backup.delete()
                 true
             }
         } else {
-            context.contentResolver.openOutputStream(uri, "wt")?.use { out -> backup.inputStream().use { it.copyTo(out) } }
+            writeFile(uri) { out -> backup.inputStream().use { it.copyTo(out) } }
             backup.delete()
             true
         }
@@ -118,6 +118,24 @@ class InPlaceEditor(private val context: Context) {
         } else {
             backup.length().takeIf { it > 0 }
         }
+
+    /**
+     * Overwrites a media file. Through Android's media database first (needs the user's
+     * confirmation, or "All files access"); if that is refused but the app has "All files
+     * access", directly through the file path, then tells the media database about the change.
+     */
+    private fun writeFile(uri: Uri, write: (java.io.OutputStream) -> Unit) {
+        val resolver = context.contentResolver
+        try {
+            resolver.openOutputStream(uri, "wt")?.use(write) ?: error("can't write the file")
+        } catch (e: SecurityException) {
+            if (!AdvancedAccess.hasAllFiles()) throw e
+            val path = resolver.query(uri, arrayOf(MediaStore.MediaColumns.DATA), null, null, null)
+                ?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: throw e
+            File(path).outputStream().use(write)
+            android.media.MediaScannerConnection.scanFile(context, arrayOf(path), null, null)
+        }
+    }
 
     fun backupsSize(): Long = backupDir.listFiles()?.sumOf { it.length() } ?: 0L
 

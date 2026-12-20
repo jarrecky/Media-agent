@@ -13,6 +13,8 @@ import com.jarrecky.mediaagent.data.log.ActionPayload
 import com.jarrecky.mediaagent.data.log.Replaced
 import com.jarrecky.mediaagent.domain.cleanup.CleanupRule
 import com.jarrecky.mediaagent.ui.formatBytes
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /**
  * Edits many photos in place, one by one, safely for batches of thousands:
@@ -32,6 +34,8 @@ class SlimBatch(private val c: AppContainer, private val context: Context) {
         allowResize: Boolean,
         title: (done: Int, saved: Long) -> String,
         onProgress: (index: Int) -> Unit = {},
+        /** Checked before each file; true ends the batch early (e.g. the charger was unplugged). */
+        shouldStop: () -> Boolean = { false },
         transform: (ByteArray) -> ByteArray?,
     ): Result {
         val done = mutableListOf<Replaced>()
@@ -52,21 +56,25 @@ class SlimBatch(private val c: AppContainer, private val context: Context) {
         }
 
         for ((i, m) in items.withIndex()) {
+            if (shouldStop()) break
             onProgress(i)
             when (val outcome = c.inPlace.edit(Uri.parse(m.uri), m.id, allowResize = allowResize, transform = transform)) {
                 is InPlaceEditor.Outcome.Done -> {
                     done += Replaced(m.id, m.uri, outcome.backup.absolutePath, rule?.name.orEmpty())
                     saved += m.sizeBytes - outcome.newSize
-                    runCatching {
+                    // The file is already changed: its bookkeeping must finish even if the job is being stopped.
+                    withContext(NonCancellable) {
+                      runCatching {
                         c.db.media().setSize(m.id, outcome.newSize)
                         when (rule) {
                             CleanupRule.MOTION_PHOTOS -> c.db.media().setMotion(m.id, false, null)
                             CleanupRule.OLD_PHOTOS, null -> c.db.media().setSlimmed(m.id, true)
                             else -> Unit
                         }
+                      }
+                      // First entry right away, then every LOG_EVERY files.
+                      if (done.size == 1 || done.size % LOG_EVERY == 0) writeLog()
                     }
-                    // First entry right away, then every LOG_EVERY files.
-                    if (done.size == 1 || done.size % LOG_EVERY == 0) writeLog()
                 }
                 is InPlaceEditor.Outcome.Skipped -> {
                     skipped++
@@ -81,7 +89,7 @@ class SlimBatch(private val c: AppContainer, private val context: Context) {
                 }
             }
         }
-        writeLog()
+        withContext(NonCancellable) { writeLog() }
         return Result(done.size, skipped, saved, stoppedForSpace)
     }
 

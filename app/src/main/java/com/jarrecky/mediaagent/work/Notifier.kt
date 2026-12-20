@@ -154,6 +154,28 @@ class Notifier(private val context: Context) {
         post(NOTIFICATION_AUTO_CLEANUP, notification)
     }
 
+    fun slimProgress(what: String, current: Int, total: Int) =
+        NotificationCompat.Builder(context, CHANNEL_COMPRESSION)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("$what ($current/$total)")
+            .setContentText("While the phone charges. Undo in History for ${com.jarrecky.mediaagent.data.log.BACKUP_DAYS} days.")
+            .setOngoing(true)
+            .setSilent(true)
+            .setProgress(total, current, false)
+            .build()
+
+    fun notifySlimDone(title: String, text: String) {
+        val notification = NotificationCompat.Builder(context, CHANNEL_REVIEW)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(openApp(MainActivity.EXTRA_OPEN_HISTORY, 1, REQUEST_HISTORY))
+            .setAutoCancel(true)
+            .build()
+        post(NOTIFICATION_SLIM_DONE, notification)
+    }
+
     fun compressionProgress(current: Int, total: Int, name: String) =
         NotificationCompat.Builder(context, CHANNEL_COMPRESSION)
             .setSmallIcon(R.drawable.ic_notification)
@@ -195,6 +217,8 @@ class Notifier(private val context: Context) {
         const val NOTIFICATION_SCAN = 4
         const val NOTIFICATION_OLD_VIDEOS = 5
         const val NOTIFICATION_AUTO_CLEANUP = 6
+        const val NOTIFICATION_SLIM_PROGRESS = 7
+        const val NOTIFICATION_SLIM_DONE = 8
         private const val REQUEST_HISTORY = -3
         private const val REQUEST_SETTINGS = -4
         private const val NOTIFICATION_CLEANUP_BASE = 100

@@ -202,6 +202,12 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenCategories: () -> Unit) {
                     value = st.motionMonths.toFloat(), range = 0f..24f, steps = 23,
                     display = { "${it.toInt()} months" },
                 ) { v -> update { it.copy(motionMonths = v.toInt()) } }
+                AutoSlimSetting(
+                    "Do it in the background while charging",
+                    st.motionAuto,
+                    "No review needed: favourites and protected folders are skipped as always, and History can undo for 7 days.",
+                    onlyWhenIdle = st.compressOnlyWhenIdle,
+                ) { v -> update { it.copy(motionAuto = v) } }
             }
 
             Section("Old photos")
@@ -219,6 +225,12 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenCategories: () -> Unit) {
                     display = { "${it.toInt()} months" },
                 ) { v -> update { it.copy(photoMonths = v.toInt()) } }
                 PhotoLevelSetting(st.photoLevel) { v -> update { it.copy(photoLevel = v) } }
+                AutoSlimSetting(
+                    "Do it in the background while charging",
+                    st.photosAuto,
+                    "Photos are compressed without showing them to you first. History can undo for 7 days.",
+                    onlyWhenIdle = st.compressOnlyWhenIdle,
+                ) { v -> update { it.copy(photosAuto = v) } }
             }
 
             Section("Scheduled cleanups")
@@ -561,6 +573,20 @@ private fun CrashReportRow() {
             TextButton(onClick = { context.startActivity(com.jarrecky.mediaagent.platform.CrashReport.shareIntent(text)) }) { Text("Share") }
             TextButton(onClick = { com.jarrecky.mediaagent.platform.CrashReport.clear(context); report = null }) { Text("Dismiss") }
         }
+    }
+}
+
+/** A background switch for in-place cleanups; only effective with "All files access". */
+@Composable
+private fun AutoSlimSetting(title: String, checked: Boolean, help: String, onlyWhenIdle: Boolean, onChange: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    val allFiles = remember { AdvancedAccess.hasAllFiles() }
+    SwitchSetting(
+        title, checked,
+        help = if (allFiles) help else "$help Needs \"All files access\" (Advanced access below): without it Android asks for a confirmation on screen for every change, so you review them in Clean up instead.",
+    ) { v ->
+        onChange(v)
+        if (v && allFiles) WorkScheduler.queueInPlaceSlim(context, onlyWhenIdle)
     }
 }
 

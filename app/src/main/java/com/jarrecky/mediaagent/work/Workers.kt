@@ -291,6 +291,7 @@ object WorkScheduler {
     const val COMPRESSION = "compression"
     const val COMPRESSION_NOW = "compression-now"
     const val PERIODIC_COMPRESSION = "periodic-compression"
+    const val SLIM_IN_PLACE = "slim-in-place"
 
     fun schedulePeriodic(context: Context, compressOnlyWhenIdle: Boolean) {
         val wm = WorkManager.getInstance(context)
@@ -364,6 +365,17 @@ object WorkScheduler {
         )
     }
 
+    /** Removes motion / recompresses old photos in the background the next time the phone charges. */
+    fun queueInPlaceSlim(context: Context, onlyWhenIdle: Boolean) {
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            SLIM_IN_PLACE,
+            ExistingWorkPolicy.KEEP, // a waiting or running job will pick up newly found photos
+            OneTimeWorkRequestBuilder<InPlaceSlimWorker>()
+                .setConstraints(compressionConstraints(onlyWhenIdle))
+                .build(),
+        )
+    }
+
     /** (Re)plans the scheduled cleanup for the chosen hour, or cancels it when it's off. */
     fun scheduleAutoCleanup(context: Context, schedule: CleanupSchedule) {
         val wm = WorkManager.getInstance(context)
@@ -385,7 +397,7 @@ object WorkScheduler {
     /** Developer reset: stops every scan and compression job (they're rescheduled afterwards). */
     fun cancelAllWork(context: Context) {
         val wm = WorkManager.getInstance(context)
-        listOf(PERIODIC_SCAN, SCAN_NOW, SCAN_CONTINUE, COMPRESSION, COMPRESSION_NOW, PERIODIC_COMPRESSION)
+        listOf(PERIODIC_SCAN, SCAN_NOW, SCAN_CONTINUE, COMPRESSION, COMPRESSION_NOW, PERIODIC_COMPRESSION, SLIM_IN_PLACE)
             .forEach(wm::cancelUniqueWork)
     }
 

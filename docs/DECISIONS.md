@@ -402,3 +402,29 @@ first), after it the user got the message.
   originals to trash" for compressed videos (first 1,000, the rest on the next tap) and
   "Compress" from the share menu (first 1,000).
 - 1,000 rather than 2,000: room for other Android versions and phone makers, and shorter parts.
+
+## claude/background-slim — motion photos (and optionally old photos) in the background
+
+Requested: removing motion from photos should work in the background, e.g. while charging.
+- Android lets an app change other apps' photos without a confirmation on screen only with
+  **"All files access"**. With it, a background job does the work; without it the review in
+  Clean up stays the way (a background job can't show Android's confirmation).
+- **Motion photos: on by default** (Settings → Motion photos → "Do it in the background while
+  charging"). Low risk: only the video part goes, the photo is unchanged, undo for 7 days.
+- **Old photos: off by default** (its own switch under Old photos), because recompression lowers
+  quality and the user would not see the photos first.
+- Runs like video compression: **only while charging**, battery and storage not low, and when the
+  phone is idle if "compress only when idle" is on. Stops when the charger is unplugged and
+  continues next time. Queued after each scan when there is something to do, and right away when
+  the switch is turned on.
+- Takes exactly what the review would pre-mark: favourites, protected folders and "keep" answers
+  are respected. Same backups, checks and free-space limit as the manual way.
+- History gets an entry per 1,000 photos ("…made N smaller while charging"), each undoable with
+  one confirmation; a notification at the end says how much was freed and opens History.
+- Writing goes through Android's media database; if Android still refuses, the file is written
+  through its path (allowed with "All files access") and the media database is told.
+- Bookkeeping for a photo that was already changed (database, History) completes even if the
+  job is stopped at that moment; anything missed is recovered at the next start.
+- Not tested on a device here: whether Android lets the job run as a foreground service from the
+  background differs between phones; without it the job works in 10-minute slices and continues
+  on the next run.

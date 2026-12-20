@@ -59,6 +59,11 @@ class ScanEngine(
     private val aiFactory: () -> AiAnalyzer,
     /** Starts the compression worker after new videos were queued. */
     private val queueCompression: suspend () -> Unit,
+    /**
+     * Queues background slimming for a rule when the user allows it (and the app has "All files
+     * access"); returns false when the user should be asked to review instead.
+     */
+    private val queueAutoSlim: suspend (CleanupRule) -> Boolean = { false },
     /** Sets "date taken" on a file this app created. */
     private val setDateTaken: (Uri, Long) -> Boolean = { _, _ -> false },
     private val protection: ProtectionChecker? = null,
@@ -507,6 +512,7 @@ class ScanEngine(
             }
         }
         val state = settings.currentScanState()
+        if (s.motionEnabled && queueAutoSlim(CleanupRule.MOTION_PHOTOS)) return true
         if (s.motionEnabled && now - state.motionNotifiedAt >= 7 * DAY) {
             val (count, bytes) = sources.suggested(CleanupRule.MOTION_PHOTOS, now)
             if (count > 0 && notifier.notifyCleanup(CleanupRule.MOTION_PHOTOS, count, bytes)) {
@@ -520,6 +526,7 @@ class ScanEngine(
     private suspend fun notifyOldPhotos(now: Long) {
         val sources = cleanup ?: return
         if (!settings.current().photosEnabled) return
+        if (queueAutoSlim(CleanupRule.OLD_PHOTOS)) return
         if (now - settings.currentScanState().photosNotifiedAt < 7 * DAY) return
         val (count, bytes) = sources.suggested(CleanupRule.OLD_PHOTOS, now)
         if (count > 0 && notifier.notifyCleanup(CleanupRule.OLD_PHOTOS, count, bytes)) {
