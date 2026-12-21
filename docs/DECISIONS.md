@@ -451,3 +451,21 @@ a photo would be compressed or only lose its motion.
     is removed.
 - History entries say "Removed motion from N photos" / "Compressed N old photos" instead of
   "made N smaller".
+
+## Duplicates: exact copies only (committed directly to claude/initial-app)
+
+Requested: duplicates should only find exact copies, not similar photos.
+- **Clean up → Duplicates** now suggests only photos and videos that are **identical byte for
+  byte**. This replaces the old "nearly the same picture" search (perceptual hash), which also
+  caught messenger copies and similar shots.
+- How it checks: only files of exactly the same size are compared, then the first and last
+  64 KB, then the whole file (SHA-256). This is the same method as "Duplicate files". Videos are
+  included now too.
+- Kept copy: the one in the camera folder, otherwise the one that was in the gallery first.
+- The background scan no longer computes a hash of every photo in the library just for this
+  (less battery use).
+- The event review's burst suggestion stays, but is now called **"Similar"** ("similar shots, the
+  best of each burst is kept"), not "Duplicate". The setting reads "Pre-select similar shots for
+  removal".
+- Working rule from now on: changes go straight to `claude/initial-app` unless a separate branch
+  is asked for.

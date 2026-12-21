@@ -246,11 +246,11 @@ private fun photosSubtitle(s: ReviewState, albumControls: Boolean): String {
     val eyes = s.suggested.count { it.suggestion == Suggestion.EYES_CLOSED }
     val found = buildList {
         if (blurry > 0) add("$blurry look blurry")
-        if (dup > 0) add("$dup are near-duplicates (the best shot of each burst is kept)")
+        if (dup > 0) add("$dup are similar shots (the best of each burst is kept)")
         if (eyes > 0) add("$eyes have closed eyes and a better shot of the same moment exists")
     }
     val how = if (albumControls) "Under each photo: remove it, or leave it out of the album." else "Under each photo: remove it."
-    val head = if (found.isEmpty()) "No blurry or duplicate photos found." else found.joinToString(", ") + "; they're shown first and marked for removal."
+    val head = if (found.isEmpty()) "No blurry or similar shots found." else found.joinToString(", ") + "; they're shown first and marked for removal."
     return "$head $how Tap a photo to view it. Removed photos go to the trash for 30 days."
 }
 
@@ -379,7 +379,7 @@ internal fun PhotoCell(
             val badge = when {
                 m.suggestion == Suggestion.BLURRY -> "Blurry"
                 m.suggestion == Suggestion.EYES_CLOSED -> "Eyes closed"
-                m.suggestion == Suggestion.DUPLICATE -> "Duplicate"
+                m.suggestion == Suggestion.DUPLICATE -> "Similar"
                 m.contentKind == "SCREENSHOT" -> "Screenshot"
                 m.contentKind == "DOCUMENT" -> "Document"
                 else -> null

@@ -204,7 +204,7 @@ internal fun EventItemContent(event: EventEntity, uris: List<String>, onClick: (
                     Figure(formatBytes(event.totalBytes), "in total")
                 }
                 val status = when (event.status) {
-                    EventStatus.ANALYZING -> "Still looking for blurry and duplicate photos…"
+                    EventStatus.ANALYZING -> "Still looking for blurry and similar shots…"
                     EventStatus.NEEDS_REVIEW -> if (event.notifiedAt == null && event.fromBacklog) "Found in older photos" else null
                     EventStatus.DONE -> event.albumPath?.let { "Album: $it" } ?: "Sorted"
                     EventStatus.IGNORED -> "Left as it was"

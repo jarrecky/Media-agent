@@ -4,7 +4,9 @@ import com.jarrecky.mediaagent.data.db.AppDatabase
 import com.jarrecky.mediaagent.data.db.MediaEntity
 import com.jarrecky.mediaagent.data.settings.SettingsRepository
 import com.jarrecky.mediaagent.domain.cleanup.CleanupRule
-import com.jarrecky.mediaagent.domain.cleanup.LibraryDuplicates
+import com.jarrecky.mediaagent.domain.cleanup.FileCandidate
+import com.jarrecky.mediaagent.domain.cleanup.FileDuplicates
+import com.jarrecky.mediaagent.platform.MediaContentHasher
 import com.jarrecky.mediaagent.domain.compression.PhotoLevel
 import com.jarrecky.mediaagent.platform.ProtectionChecker
 
@@ -25,6 +27,7 @@ class CleanupSources(
     private val db: AppDatabase,
     private val settings: SettingsRepository,
     private val protection: ProtectionChecker,
+    private val hasher: MediaContentHasher,
 ) {
     suspend fun sections(rule: CleanupRule, now: Long = System.currentTimeMillis()): List<CleanupSection> = when (rule) {
         CleanupRule.SCREENSHOTS -> screenshots(now)
@@ -72,31 +75,41 @@ class CleanupSources(
     }
 
     /**
-     * Groups of the same picture, the best copy kept and the others pre-marked. Largest savings
-     * first, at most [MAX_DUPLICATE_GROUPS] groups per visit to keep the screen manageable.
+     * Photos and videos stored more than once, identical byte for byte (similar shots are never
+     * suggested here). One copy is kept and the others are pre-marked. Largest savings first, at
+     * most [MAX_DUPLICATE_GROUPS] groups per visit to keep the screen manageable.
      */
     private suspend fun duplicates(): List<CleanupSection> {
         if (!settings.current().duplicatesEnabled) return emptyList()
-        val groups = LibraryDuplicates.groups(db.media().hashedPhotos())
-        if (groups.isEmpty()) return emptyList()
+        val candidates = db.media().sameSizeMedia(FileDuplicates.MIN_BYTES)
+        if (candidates.isEmpty()) return emptyList()
+        val byKey = candidates.associateBy { it.uri }
+        val sets = FileDuplicates.find(
+            candidates.map { FileCandidate(it.uri, it.sizeBytes, it.id) },
+            quickHash = { hasher.quickHash(it.path, it.sizeBytes) },
+            fullHash = { hasher.fullHash(it.path, it.sizeBytes) },
+        )
+        if (sets.isEmpty()) return emptyList()
+        val groups = sets.map { set -> (listOf(set.keep) + set.extra).mapNotNull { byKey[it.path] } }
         val kept = db.reviewDecisions().keptIds(CleanupRule.DUPLICATES.name).toSet()
         val inPendingEvents = db.media().idsInPendingEvents().toSet()
-        val allIds = groups.flatten().map { it.id }
-        val entities = db.media().byIds(allIds).associateBy { it.id }
-        val paths = protection.relativePaths(allIds)
-        val protectedIds = protection.protectedIds(entities.values.toList())
+        val all = groups.flatten()
+        val paths = protection.relativePaths(all.map { it.id })
+        val protectedIds = protection.protectedIds(all)
 
         return groups.mapNotNull { group ->
-            val keep = LibraryDuplicates.best(group) { paths[it.id]?.startsWith("DCIM/Camera", ignoreCase = true) == true }
+            // The camera's own copy stays; otherwise the one that was in the gallery first.
+            val keep = group.sortedWith(
+                compareByDescending<MediaEntity> { paths[it.id]?.startsWith("DCIM/Camera", ignoreCase = true) == true }.thenBy { it.id },
+            ).first()
             val removable = group.filter {
                 it.id != keep.id && it.id !in protectedIds && it.id !in kept && it.id !in inPendingEvents
-            }.mapNotNull { entities[it.id] }
-            val reference = entities[keep.id] ?: return@mapNotNull null
+            }
             if (removable.isEmpty()) return@mapNotNull null
             CleanupSection(
-                "Same picture · ${group.size} copies",
-                "Keeping the copy in ${paths[keep.id]?.trimEnd('/') ?: "its folder"}; the others are marked for removal.",
-                removable, preselected = true, reference = reference,
+                "Exact copies · ${group.size} files",
+                "Identical byte for byte. Keeping the copy in ${paths[keep.id]?.trimEnd('/') ?: "its folder"}; the others are marked for removal.",
+                removable, preselected = true, reference = keep,
             )
         }.sortedByDescending { s -> s.items.sumOf { it.sizeBytes } }.take(MAX_DUPLICATE_GROUPS)
     }

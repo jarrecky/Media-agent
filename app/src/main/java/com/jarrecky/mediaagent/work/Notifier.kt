@@ -109,7 +109,7 @@ class Notifier(private val context: Context) {
         val title = when (rule) {
             CleanupRule.SCREENSHOTS -> "$count old ${plural(count, "screenshot")} to review"
             CleanupRule.TEMPORARY -> "$count temporary ${plural(count, "photo")} can go"
-            CleanupRule.DUPLICATES -> "$count duplicate ${plural(count, "photo")} found"
+            CleanupRule.DUPLICATES -> "$count exact ${plural(count, "copy", "copies")} of photos or videos found"
             CleanupRule.MOTION_PHOTOS -> "$count old motion ${plural(count, "photo")} could be slimmed"
             CleanupRule.OLD_PHOTOS -> "$count old ${plural(count, "photo")} could take less space"
         }
@@ -190,7 +190,7 @@ class Notifier(private val context: Context) {
 
     fun cancelAll() = NotificationManagerCompat.from(context).cancelAll()
 
-    private fun plural(n: Int, word: String) = if (n == 1) word else "${word}s"
+    private fun plural(n: Int, word: String, many: String = "${word}s") = if (n == 1) word else many
 
     private fun openApp(extra: String, value: Long, requestCode: Int): PendingIntent {
         val intent = Intent(context, MainActivity::class.java)

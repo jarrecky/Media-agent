@@ -184,9 +184,8 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenCategories: () -> Unit) {
             SwitchSetting(
                 "Suggest removing duplicates",
                 st.duplicatesEnabled,
-                help = "The same picture stored more than once anywhere on the phone, e.g. from the camera and again " +
-                    "from WhatsApp. The camera original (or the biggest, sharpest copy) is kept. At most one " +
-                    "notification a week.",
+                help = "Photos and videos stored more than once, identical byte for byte (similar shots aren't " +
+                    "duplicates). The camera's copy, or else the first one, is kept. At most one notification a week.",
             ) { v -> update { it.copy(duplicatesEnabled = v) } }
 
             Section("Motion photos")
@@ -302,7 +301,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenCategories: () -> Unit) {
             Section("Default choices for each event")
             SwitchSetting("Put photos into an album", st.defaultCreateAlbum) { v -> update { it.copy(defaultCreateAlbum = v) } }
             SwitchSetting("Pre-select blurry photos for removal", st.defaultRemoveBlurry) { v -> update { it.copy(defaultRemoveBlurry = v) } }
-            SwitchSetting("Pre-select duplicates for removal", st.defaultRemoveDuplicates) { v -> update { it.copy(defaultRemoveDuplicates = v) } }
+            SwitchSetting("Pre-select similar shots for removal", st.defaultRemoveDuplicates) { v -> update { it.copy(defaultRemoveDuplicates = v) } }
             VideoActionSetting(title = "Videos", current = st.defaultVideoAction, showHelp = true) { v -> update { it.copy(defaultVideoAction = v) } }
 
             if (BuildConfig.DEBUG) DeveloperTools()
@@ -435,7 +434,7 @@ private fun ScheduleSection(schedule: CleanupSchedule, onChange: (CleanupSchedul
             SwitchSetting("Leftovers of removed apps", schedule.leftovers, help = "Only folders certainly left by an uninstalled app.") {
                 onChange(schedule.copy(leftovers = it))
             }
-            SwitchSetting("Duplicate photos", schedule.photoDuplicates, help = "The same picture stored twice; the best copy stays.") {
+            SwitchSetting("Duplicate photos", schedule.photoDuplicates, help = "Exact copies of the same photo or video; one copy stays.") {
                 onChange(schedule.copy(photoDuplicates = it))
             }
             SwitchSetting("Duplicate files", schedule.fileDuplicates, help = "Identical byte for byte; the first copy stays.") {

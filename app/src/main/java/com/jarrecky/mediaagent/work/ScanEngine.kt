@@ -462,29 +462,13 @@ class ScanEngine(
     }
 
     /**
-     * Gives every photo in the library a sharpness score and perceptual hash (a share per pass,
-     * newest first), then, at most once a week, tells the user about duplicates.
+     * At most once a week, tells the user about exact copies. Only files of exactly the same size
+     * are read, so there is nothing to prepare beforehand.
      */
+    @Suppress("UNUSED_PARAMETER")
     private suspend fun prepareDuplicates(now: Long, deadline: Long): Boolean {
         val sources = cleanup ?: return true
         if (!settings.current().duplicatesEnabled) return true
-        while (true) {
-            val batch = db.media().unanalysedPhotos(200)
-            if (batch.isEmpty()) break
-            for (m in batch) {
-                if (System.currentTimeMillis() > deadline) return false
-                val bitmap = analyzer.loadThumbnail(Uri.parse(m.uri), maxSide = 512)
-                if (bitmap == null) {
-                    db.media().setAnalysis(m.id, 0.0, null) // unreadable: don't try again every pass
-                    continue
-                }
-                try {
-                    analyzer.analyze(bitmap).let { db.media().setAnalysis(m.id, it.sharpness, it.hash) }
-                } finally {
-                    bitmap.recycle()
-                }
-            }
-        }
         val state = settings.currentScanState()
         if (now - state.duplicatesNotifiedAt >= 7 * DAY) {
             val (count, bytes) = sources.suggested(CleanupRule.DUPLICATES, now)

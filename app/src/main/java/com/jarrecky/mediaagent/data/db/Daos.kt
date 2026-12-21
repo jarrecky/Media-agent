@@ -72,16 +72,12 @@ interface MediaDao {
     )
     suspend fun temporaryCandidates(cutoff: Long): List<MediaEntity>
 
-    /** Every analysed photo, light-weight, for the library-wide duplicate search. */
+    /** Photos and videos that share their exact size with another one: the only possible exact copies. */
     @Query(
-        "SELECT id, dHash AS hash, width, height, sizeBytes, sharpness, takenAt FROM media " +
-            "WHERE isVideo = 0 AND generated = 0 AND dHash IS NOT NULL AND sharpness IS NOT NULL",
+        "SELECT * FROM media WHERE generated = 0 AND sizeBytes >= :minBytes AND sizeBytes IN " +
+            "(SELECT sizeBytes FROM media WHERE generated = 0 AND sizeBytes >= :minBytes GROUP BY sizeBytes HAVING COUNT(*) > 1)",
     )
-    suspend fun hashedPhotos(): List<com.jarrecky.mediaagent.domain.cleanup.HashedPhoto>
-
-    /** Photos not analysed yet (no sharpness/hash), newest first. */
-    @Query("SELECT * FROM media WHERE isVideo = 0 AND generated = 0 AND sharpness IS NULL ORDER BY takenAt DESC LIMIT :limit")
-    suspend fun unanalysedPhotos(limit: Int): List<MediaEntity>
+    suspend fun sameSizeMedia(minBytes: Long): List<MediaEntity>
 
     @Query("SELECT * FROM media WHERE id IN (:ids)")
     suspend fun byIds(ids: List<Long>): List<MediaEntity>

@@ -404,7 +404,7 @@ private suspend fun withoutVanished(c: com.jarrecky.mediaagent.AppContainer, sec
 private fun view(context: android.content.Context, m: MediaEntity) {
     runCatching {
         context.startActivity(
-            Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(m.uri), "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+            Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(m.uri), m.mimeType.ifBlank { if (m.isVideo) "video/*" else "image/*" }).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
         )
     }
 }

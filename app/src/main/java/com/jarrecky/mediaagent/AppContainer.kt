@@ -44,7 +44,7 @@ class AppContainer(context: Context) {
     val apps = AppInventory(app)
     val leftovers = LeftoverScanner(app, protection)
     val duplicateFiles = DuplicateFileScanner(protection)
-    val cleanup = CleanupSources(db, settings, protection)
+    val cleanup = CleanupSources(db, settings, protection, com.jarrecky.mediaagent.platform.MediaContentHasher(app.contentResolver))
     val photoAnalyzer = PhotoAnalyzer(app)
     val fingerprinter = VideoFingerprinter(app, models, photoAnalyzer)
     val scanEngine = ScanEngine(
