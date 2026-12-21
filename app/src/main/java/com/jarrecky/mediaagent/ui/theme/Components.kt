@@ -18,6 +18,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -154,4 +156,26 @@ fun SheetRow(
 @Composable
 fun RowFigure(text: String, color: Color = MaterialTheme.colorScheme.primary) {
     Text(text, style = MaterialTheme.typography.titleLarge, color = color, maxLines = 1)
+}
+
+/**
+ * A photo or video thumbnail on a tinted tile, so a print that is still loading reads as a print
+ * and one that can't be shown says so instead of leaving a hole in the grid.
+ */
+@Composable
+fun MediaThumb(uri: String, contentDescription: String?, modifier: Modifier = Modifier) {
+    var failed by androidx.compose.runtime.remember(uri) { androidx.compose.runtime.mutableStateOf(false) }
+    Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant)) {
+        AsyncImage(
+            model = uri, contentDescription = contentDescription, contentScale = ContentScale.Crop,
+            modifier = Modifier.matchParentSize(),
+            onSuccess = { failed = false }, onError = { failed = true },
+        )
+        if (failed) {
+            Text(
+                "No preview", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.Center),
+            )
+        }
+    }
 }

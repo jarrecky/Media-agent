@@ -148,6 +148,13 @@ class SlimBatch(private val c: AppContainer, private val context: Context) {
     companion object {
         const val LOG_EVERY = 50
 
+        /** History line for a batch: says what was done, not just "smaller". */
+        fun historyTitle(rule: CleanupRule?, n: Int, saved: Long, suffix: String = ""): String = when (rule) {
+            CleanupRule.MOTION_PHOTOS -> "Removed motion from $n ${if (n == 1) "photo" else "photos"}$suffix, saved ${formatBytes(saved)}"
+            CleanupRule.OLD_PHOTOS -> "Compressed $n old ${if (n == 1) "photo" else "photos"}$suffix, saved ${formatBytes(saved)}"
+            else -> "Made $n ${if (n == 1) "file" else "files"} smaller$suffix, saved ${formatBytes(saved)}"
+        }
+
         fun summary(r: Result, what: String): String = buildString {
             append("Made ${r.done} $what smaller, saved ${formatBytes(r.saved)}.")
             if (r.skipped > 0) append(" ${r.skipped} left unchanged.")

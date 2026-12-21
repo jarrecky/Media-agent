@@ -60,7 +60,7 @@ class InPlaceSlimWorker(context: Context, params: WorkerParameters) : CoroutineW
             val r = c.slimBatch.run(
                 part, rule,
                 allowResize = rule == CleanupRule.OLD_PHOTOS,
-                title = { n, saved -> "${rule.title}: made $n smaller while charging, saved ${formatBytes(saved)}" },
+                title = { n, saved -> SlimBatch.historyTitle(rule, n, saved, " while charging") },
                 onProgress = { i -> if (i % 25 == 0) tryForeground(c, what, offset + i, items.size) },
                 shouldStop = { isStopped },
                 transform = transform,

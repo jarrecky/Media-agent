@@ -428,3 +428,26 @@ Requested: removing motion from photos should work in the background, e.g. while
 - Not tested on a device here: whether Android lets the job run as a foreground service from the
   background differs between phones; without it the job works in 10-minute slices and continues
   on the next run.
+
+## claude/clear-review-thumbs — thumbnails and clearer wording in the photo reviews
+
+Reported: the old-photo review showed no thumbnail for most photos, and it wasn't clear whether
+a photo would be compressed or only lose its motion.
+- Thumbnails of gallery photos and videos now come from **Android's own thumbnail store** (the
+  one the gallery uses). Before, each tile decoded the whole file, and this list holds the biggest
+  photos in the library. Applies app-wide; large images and anything Android can't make a
+  thumbnail for still load the normal way.
+- A tile that is loading has a tinted background, and one that can't be shown says "No preview"
+  instead of leaving a hole.
+- Files that are gone from the gallery since the last scan (deleted or trashed by another app)
+  are dropped from the review and from the app's database when the review opens.
+- Each review says what will happen, in its own words:
+  - **Motion photos:** caption "Remove motion", button "Remove motion from N", tile shows
+    "video −X". Explains that the photo itself isn't re-saved.
+  - **Old photos:** caption "Compress", button "Compress N (saves about X)", tile shows
+    "9.0 MB → ~3.0 MB". Explains the JPEG quality and resolution cap of the chosen level, and
+    that motion photos aren't in this list (they have their own cleanup).
+  - "Remove all" / "Keep all" read "Mark all" / "Leave all as they are" there, since nothing
+    is removed.
+- History entries say "Removed motion from N photos" / "Compressed N old photos" instead of
+  "made N smaller".

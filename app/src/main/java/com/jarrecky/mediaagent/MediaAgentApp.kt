@@ -35,7 +35,10 @@ class MediaAgentApp : Application(), SingletonImageLoader.Factory {
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =
         ImageLoader.Builder(context)
-            .components { add(VideoFrameDecoder.Factory()) }
+            .components {
+                add(com.jarrecky.mediaagent.platform.MediaThumbnailFetcher.Factory())
+                add(VideoFrameDecoder.Factory())
+            }
             .build()
 
     companion object {

@@ -57,7 +57,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
+import com.jarrecky.mediaagent.ui.theme.MediaThumb
+import com.jarrecky.mediaagent.domain.compression.PhotoLevel
 import com.jarrecky.mediaagent.ui.theme.KeepMark
 import com.jarrecky.mediaagent.ui.theme.PrintCaption
 import com.jarrecky.mediaagent.ui.theme.PrintShape
@@ -97,9 +98,11 @@ fun CleanupRuleScreen(rule: CleanupRule, onBack: () -> Unit) {
     var sections by remember { mutableStateOf<List<CleanupSection>?>(null) }
     var marked by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var applying by remember { mutableStateOf(false) }
+    var photoLevel by remember { mutableStateOf<PhotoLevel?>(null) }
 
     LaunchedEffect(rule) {
-        val loaded = c.cleanup.sections(rule)
+        photoLevel = c.settings.current().photoLevel
+        val loaded = withContext(Dispatchers.IO) { withoutVanished(c, c.cleanup.sections(rule)) }
         marked = loaded.filter { it.preselected }.flatMap { s -> s.items.map { it.id } }.toSet()
         sections = loaded
     }
@@ -186,7 +189,7 @@ fun CleanupRuleScreen(rule: CleanupRule, onBack: () -> Unit) {
                 c.slimBatch.run(
                     chosen, rule,
                     allowResize = rule == CleanupRule.OLD_PHOTOS,
-                    title = { n, saved -> "${rule.title}: made $n smaller, saved ${formatBytes(saved)}" },
+                    title = { n, saved -> SlimBatch.historyTitle(rule, n, saved) },
                     onProgress = { i -> progress = "$part${i + 1} / ${chosen.size}" },
                     transform = transform,
                 )
@@ -258,7 +261,9 @@ fun CleanupRuleScreen(rule: CleanupRule, onBack: () -> Unit) {
                                 applying && progress.isNotEmpty() -> "Working… $progress"
                                 applying -> "Working…"
                                 toRemove.isEmpty() -> "Keep all"
-                                slim -> "Slim ${toRemove.size} (saves ${formatBytes(savings)}), keep the rest"
+                                rule == CleanupRule.MOTION_PHOTOS -> "Remove motion from ${toRemove.size} (saves ${formatBytes(savings)}), keep the rest"
+                                rule == CleanupRule.OLD_PHOTOS -> "Compress ${toRemove.size} (saves about ${formatBytes(savings)}), keep the rest"
+                                slim -> "Make ${toRemove.size} smaller (saves ${formatBytes(savings)}), keep the rest"
                                 else -> "Remove ${toRemove.size} (${formatBytes(savings)}), keep the rest"
                             },
                         )
@@ -282,7 +287,7 @@ fun CleanupRuleScreen(rule: CleanupRule, onBack: () -> Unit) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(
                     if (loaded.isEmpty()) "Nothing to review right now."
-                    else if (slim) "Files are made smaller in place: same name, album, date and location. History can undo it for $BACKUP_DAYS days. Files you keep as they are won't be suggested again."
+                    else if (slim) slimExplanation(rule, photoLevel)
                     else "Removed files go to the trash for 30 days, and History can restore them. Files you keep won't be suggested again.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -293,8 +298,8 @@ fun CleanupRuleScreen(rule: CleanupRule, onBack: () -> Unit) {
                         Text("${section.title} (${section.items.size})", style = MaterialTheme.typography.titleLarge)
                         Text(section.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Row {
-                            TextButton(onClick = { marked = marked + section.items.map { it.id } }) { Text("Remove all") }
-                            TextButton(onClick = { marked = marked - section.items.map { it.id }.toSet() }) { Text("Keep all") }
+                            TextButton(onClick = { marked = marked + section.items.map { it.id } }) { Text(if (slim) "Mark all" else "Remove all") }
+                            TextButton(onClick = { marked = marked - section.items.map { it.id }.toSet() }) { Text(if (slim) "Leave all as they are" else "Keep all") }
                         }
                     }
                 }
@@ -302,7 +307,7 @@ fun CleanupRuleScreen(rule: CleanupRule, onBack: () -> Unit) {
                     item(key = "ref-${ref.id}") {
                         Column {
                             Box(Modifier.aspectRatio(1f).clip(PrintShape).clickable { view(context, ref) }) {
-                                AsyncImage(model = ref.uri, contentDescription = ref.displayName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                MediaThumb(ref.uri, ref.displayName, Modifier.fillMaxSize())
                                 KeepMark(visible = true, seed = ref.id)
                                 PrintCaption("Kept", Modifier.align(Alignment.BottomStart))
                             }
@@ -317,10 +322,10 @@ fun CleanupRuleScreen(rule: CleanupRule, onBack: () -> Unit) {
                     val removed = m.id in marked
                     Column {
                         Box(Modifier.aspectRatio(1f).clip(PrintShape).clickable { view(context, m) }) {
-                            AsyncImage(model = m.uri, contentDescription = m.displayName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                            MediaThumb(m.uri, m.displayName, Modifier.fillMaxSize())
                             if (slim) {
                                 // Slimming isn't removal, so no cross: the print gets an ink caption instead.
-                                if (removed) PrintCaption("Make smaller", Modifier.align(Alignment.BottomStart))
+                                if (removed) PrintCaption(slimVerb(rule), Modifier.align(Alignment.BottomStart))
                             } else {
                                 StrikeMark(visible = removed, seed = m.id)
                             }
@@ -336,7 +341,7 @@ fun CleanupRuleScreen(rule: CleanupRule, onBack: () -> Unit) {
                                     },
                                     contentDescription = when {
                                         slim && removed -> "Keep as is"
-                                        slim -> "Make smaller"
+                                        slim -> slimVerb(rule)
                                         removed -> "Keep"
                                         else -> "Remove"
                                     },
@@ -344,13 +349,56 @@ fun CleanupRuleScreen(rule: CleanupRule, onBack: () -> Unit) {
                                     else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            if (slim) Text("−" + formatBytes(section.savings(m)), style = MaterialTheme.typography.labelSmall)
+                            if (slim) {
+                                val saving = section.savings(m)
+                                Text(
+                                    if (rule == CleanupRule.MOTION_PHOTOS) "video −${formatBytes(saving)}"
+                                    else "${formatBytes(m.sizeBytes)} → ~${formatBytes(m.sizeBytes - saving)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                            }
                         }
                     }
                 }
             }
         }
     }
+}
+
+/** What happens to a marked file, in the words used on its caption and button. */
+private fun slimVerb(rule: CleanupRule): String = when (rule) {
+    CleanupRule.MOTION_PHOTOS -> "Remove motion"
+    CleanupRule.OLD_PHOTOS -> "Compress"
+    else -> "Make smaller"
+}
+
+private fun slimExplanation(rule: CleanupRule, level: PhotoLevel?): String {
+    val what = when (rule) {
+        CleanupRule.MOTION_PHOTOS ->
+            "Only the few seconds of video are removed from each marked photo. The photo itself isn't re-saved: same picture, quality, name, album, date and location."
+        CleanupRule.OLD_PHOTOS -> {
+            val q = level?.let { " at JPEG quality ${it.quality}%" }.orEmpty()
+            val cap = level?.let { " Photos bigger than ${it.maxMegapixels.toInt()} MP are also scaled down to ${it.maxMegapixels.toInt()} MP." }.orEmpty()
+            "Each marked photo is saved again$q, so it takes less space but loses a little quality.$cap Name, album, date and location stay. " +
+                "Motion photos aren't in this list; removing their motion is a separate cleanup."
+        }
+        else -> "Files are made smaller in place: same name, album, date and location."
+    }
+    return "$what History can undo it for $BACKUP_DAYS days. Photos you leave unmarked won't be suggested again."
+}
+
+/**
+ * Drops files that are gone from the gallery since the last scan (deleted or moved to the trash
+ * by another app): they can't be shown or changed, and Android would refuse the whole request.
+ */
+private suspend fun withoutVanished(c: com.jarrecky.mediaagent.AppContainer, sections: List<CleanupSection>): List<CleanupSection> {
+    val all = sections.flatMap { it.items }
+    if (all.isEmpty()) return sections
+    val present = c.actions.existing(all.map { Uri.parse(it.uri) }).map { it.toString() }.toSet()
+    val gone = all.filter { it.uri !in present }
+    if (gone.isEmpty()) return sections
+    runCatching { c.db.media().delete(gone.map { it.id }) }
+    return sections.map { s -> s.copy(items = s.items.filter { it.uri in present }) }.filter { it.items.isNotEmpty() }
 }
 
 private fun view(context: android.content.Context, m: MediaEntity) {
